@@ -30,6 +30,41 @@ export function parseTaipeiPlaces(value:unknown):PlaceCatalog{
   if(!data.places.every(p=>p.id.startsWith(`${p.sourceId}-`)&&p.sourceId.startsWith('taipei-')&&p.routePlaceId===null))throw new Error('臺北市地點資料格式不完整')
   return data
 }
+export function isTaipeiCityPlace(place: CatalogPlace) {
+  return ['taipei-attractions','taipei-toilets','taipei-metro','taipei-osm-landmarks'].includes(place.sourceId)
+}
+
+export function taipeiDistrict(place: CatalogPlace) {
+  return place.aliases.find(alias=>/^(中正|大同|中山|松山|大安|萬華|信義|士林|北投|內湖|南港|文山)區$/.test(alias))
+}
+
+export function addTaipeiLandmarks(places: CatalogPlace[], landmarks: CatalogPlace[]) {
+  const byName = new Map<string, CatalogPlace[]>()
+  const remember = (place: CatalogPlace, names: string[]) => {
+    for (const name of new Set(names.map(canonical))) {
+      const existing = byName.get(name)
+      if (existing) existing.push(place)
+      else byName.set(name,[place])
+    }
+  }
+  for (const place of places) {
+    if (place.category === 'landmark' || place.category === 'building') remember(place,[place.name,...place.aliases])
+  }
+  const added: CatalogPlace[] = []
+  for (const place of landmarks) {
+    const name = canonical(place.name)
+    const sameName = byName.get(name) ?? []
+    const district = taipeiDistrict(place)
+    if (sameName.some(existing => {
+      const officialInSameDistrict = existing.sourceId === 'taipei-attractions' && canonical(existing.name) === name &&
+        district && taipeiDistrict(existing) === district
+      return distance(existing.coordinate,place.coordinate) <= (officialInSameDistrict ? 500 : 180)
+    })) continue
+    added.push(place)
+    remember(place,[place.name])
+  }
+  return [...places,...added]
+}
 export function fallbackPlaces(campus:Campus):PlaceCatalog{
   const base={address:null,openingHours:null,wheelchair:null,level:null,indoor:null,widthM:null,slopePercent:null,photos:[],verifiedAt:null,contextId:null}
   const source=(id:string)=>campus.sources.find(s=>s.id===id)!

@@ -3,8 +3,20 @@ import{tmpdir}from'node:os'
 import{join}from'node:path'
 import{describe,it,expect}from'vitest'
 import{buildPlaceCatalog,normalizeAmenities,OSM_MAP_ENDPOINT,refreshPlaces,validatePlaceCatalog}from'../scripts/refresh-places.mjs'
+import{addTaipeiLandmarks,findPlaces,parseTaipeiPlaces}from'../src/places'
 const campus=JSON.parse(await readFile('public/data/campus.json','utf8'))
 describe('place data snapshots',()=>{
+  it('finds named OSM landmarks by district and keeps the published point when sources overlap',async()=>{
+    const official=parseTaipeiPlaces(JSON.parse(await readFile('public/data/taipei-places.json','utf8')))
+    const osm=parseTaipeiPlaces(JSON.parse(await readFile('public/data/taipei-osm-landmarks.json','utf8')))
+    const chosen=official.places.find(place=>place.name==='大安森林公園')!
+    const merged=addTaipeiLandmarks(official.places,[{...chosen,id:'osm-test-overlap'},...osm.places])
+    expect(merged.find(place=>place.id===chosen.id)).toEqual(chosen)
+    expect(merged.some(place=>place.id==='osm-test-overlap')).toBe(false)
+    expect(merged.filter(place=>place.name==='大安森林公園').map(place=>place.id)).toEqual([chosen.id])
+    expect(findPlaces(merged,'北投 公園','landmark').some(place=>place.sourceId==='taipei-osm-landmarks')).toBe(true)
+    expect(new Set(osm.places.flatMap(place=>place.aliases.filter(alias=>/^(中正|大同|中山|松山|大安|萬華|信義|士林|北投|內湖|南港|文山)區$/.test(alias)))).size).toBe(12)
+  })
   it('maps only explicit public amenity tags and keeps unknowns',()=>{
     const rows=[{type:'node',id:1,lon:121.537,lat:25.018,tags:{amenity:'toilets',wheelchair:'yes'}},{type:'way',id:2,center:{lon:121.538,lat:25.019},tags:{amenity:'drinking_water',opening_hours:'24/7'}},{type:'node',id:3,lon:121.537,lat:25.018,tags:{highway:'elevator',level:'0;1'}},{type:'node',id:4,lon:121.537,lat:25.018,tags:{amenity:'bench'}}]
     const places=normalizeAmenities({elements:rows})

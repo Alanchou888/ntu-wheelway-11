@@ -84,6 +84,8 @@ npm.cmd run preview
 
 全市地點另存於 `public/data/taipei-places.json`。安裝 Python 的 `pyshp` 與 `pyproj` 後，執行 `python scripts/refresh-taipei-places.py` 下載更新。腳本使用臺北市官方區界篩選景點、無障礙廁座數大於零的公廁，以及捷運出入口電梯和坡道。路線試算範圍見 `scripts/routing-bounds.json`，路網使用 OpenStreetMap。政府設施點位與社群回報可在地圖上查閱，尚缺的路寬、坡度與通行資訊維持未知。
 
+OpenStreetMap 補充的具名公園、藝文與歷史景點等另存於 `public/data/taipei-osm-landmarks.json`，依 [ODbL 1.0](https://www.openstreetmap.org/copyright) 提供。安裝 `osmium`、`shapely`、`pyshp` 與 `pyproj` 後，執行 `python scripts/extract-taipei-attractions.py taiwan-latest.osm.pbf`。網站合併搜尋結果時，會優先顯示名稱相同且位置接近的官方或校園既有點位。可用「北投 公園」等關鍵字搜尋。
+
 ## 資料範圍
 
 公開介面顯示第 11 組試走的去回程和 12 個實勘點。室外路線依現場地標與公開步道重繪。博雅館內用文字標示約略走向，距離只估算室外部分。沿途注意與地圖標記都可開啟實勘卡。手機單點傾角的來源見[實勘傾角核對](docs/實勘傾角核對.md)。

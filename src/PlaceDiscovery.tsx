@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {ArrowLeft,ArrowRight,ArrowUpDown,ArrowUpRight,Armchair,Building2,Camera,ChevronDown,ChevronRight,Clock,Copy,Droplets,MapPin,Search,Toilet,X} from 'lucide-react'
 import type {LucideIcon} from 'lucide-react'
 import type {CatalogCategory,CatalogPlace,Entrance,Mode,PlaceCatalog} from './types'
-import {categoryLabels,findPlaces,placeCategories} from './places'
+import {categoryLabels,findPlaces,isTaipeiCityPlace,placeCategories,taipeiDistrict} from './places'
 import {distance,formatDate,formatDistance} from './routes'
 import {fieldKinds,fieldObservation,formatFieldAngle} from './field-observations'
 import {canPlanToPlace} from './planning-params'
@@ -68,7 +68,7 @@ export function PlaceSearch({places,query,category,selected,recent,onQuery,onCho
             <ArrowUpRight size={17} aria-hidden="true"/>
           </button></li>
         })}</ul>
-        {!options.length&&<p className="suggestions-empty">找不到「{query.slice(0,50)}」。試試「總圖」「博雅」或設施類別。</p>}
+        {!options.length&&<p className="suggestions-empty">找不到「{query.slice(0,50)}」。試試景點全名，或搜尋「北投 公園」。</p>}
         <button className="suggestions-all" onClick={()=>{setOpen(false);onBrowse()}}>查看{query.trim()?'全部搜尋結果':'地點清單'}<ArrowRight size={16}/></button>
         <p className="suggestions-scope">搜尋臺北市景點、無障礙設施和臺大實勘點</p>
       </div>}
@@ -105,12 +105,13 @@ export function PlaceList({catalog,results,category,title,onChoose,onBack,loadin
     {results.length ? <>
       <ul className="place-result-list">{results.slice(0,limit).map(place=>{
         const field=fieldObservation(place.id)
+        const district=taipeiDistrict(place)
         return <li key={place.id}><button id={`result-${place.id}`} onClick={()=>onChoose(place)}>
           {field ? <FieldSymbol kind={field.kind} /> : <span className={`place-category-icon ${place.category}`}><PlaceIcon category={place.category} size={22}/></span>}
           <span className="place-result-text"><strong>{place.name}</strong>
             {field ? <FieldSummary point={field} /> : <>
-              <small>{categoryLabels[place.category]} · 公開圖資{place.level ? ` · 樓層標記 ${place.level}` : ''}{['yes','designated'].includes(place.wheelchair ?? '') ? ' · 圖資標為輪椅可用' : ''}</small>
-              {reference&&<small>距總圖中心直線 {formatDistance(distance(reference.coordinate,place.coordinate))}</small>}
+              <small>{categoryLabels[place.category]} · {district??'公開圖資'}{place.level ? ` · 樓層標記 ${place.level}` : ''}{['yes','designated'].includes(place.wheelchair ?? '') ? ' · 圖資標為輪椅可用' : ''}</small>
+              {reference&&!isTaipeiCityPlace(place)&&<small>距總圖中心直線 {formatDistance(distance(reference.coordinate,place.coordinate))}</small>}
             </>}
           </span><ChevronRight size={16} aria-hidden="true"/>
         </button></li>
@@ -129,7 +130,7 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
   const field=fieldObservation(place.id)
   const inPilot = inRoutingBounds(place.coordinate,pilotRoutingBounds)
   const planHere = inPilot && canPlanToPlace(place) ? onPlanEndpoint : undefined
-  const cityPlace = /^taipei-(attractions|metro|toilets)$/.test(place.sourceId)
+  const cityPlace = isTaipeiCityPlace(place)
   const googleMapsQuery = cityPlace && place.category !== 'landmark'
     ? `${place.coordinate[1]},${place.coordinate[0]}`
     : ['building', 'landmark'].includes(place.category)

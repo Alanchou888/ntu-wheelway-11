@@ -10,7 +10,7 @@ import { isLiveLocation, withinLocationCoverage } from './device-location'
 import type { DeviceLocationSession } from './device-location'
 import { useDeviceLocation } from './useDeviceLocation'
 import LocationControls from './LocationControls'
-import {categoryLabels,findPlaces} from './places'
+import {categoryLabels,findPlaces,isTaipeiCityPlace} from './places'
 import { reportMatchesSegment, slopeStyle } from './road-conditions'
 import { mapThemes, ThemeChooser, ThemeLegend } from './MapThemes'
 import { groupFieldMarkers } from './field-marker-groups'
@@ -428,7 +428,7 @@ export default function CampusMap(props: Props) {
     for(const place of shown){
       if (groupedIds.has(place.id) || !markerFits(latlng(place.coordinate))) continue
       const active=place.id===props.selectedPlaceId
-      if (!active && zoom < 18 && /^taipei-(attractions|toilets|metro)$/.test(place.sourceId)) {
+      if (!active && zoom < 18 && isTaipeiCityPlace(place)) {
         const point = map.latLngToLayerPoint(latlng(place.coordinate))
         const cell = `${Math.floor(point.x / 48)},${Math.floor(point.y / 48)}`
         if (cityCells.has(cell)) continue

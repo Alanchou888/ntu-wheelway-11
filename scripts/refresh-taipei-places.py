@@ -45,21 +45,22 @@ def read_csv(raw):
     return list(csv.DictReader(io.StringIO(text)))
 
 
-def city_mask(raw):
+def city_districts(raw):
     project = Transformer.from_crs(4326, 3826, always_xy=True)
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         name = next(path for path in archive.namelist() if path.endswith('.shp'))
-        reader = shapefile.Reader(shp=io.BytesIO(archive.read(name)))
+        reader = shapefile.Reader(shp=io.BytesIO(archive.read(name)), dbf=io.BytesIO(archive.read(name[:-4] + '.dbf')), encoding='utf-8')
         shapes = []
-        for shape in reader.shapes():
+        for record in reader.iterShapeRecords():
+            shape = record.shape
             cuts = [*shape.parts, len(shape.points)]
-            shapes.append((shape.bbox, [shape.points[start:end] for start, end in zip(cuts, cuts[1:])]))
+            shapes.append((record.record['TNAME'], shape.bbox, [shape.points[start:end] for start, end in zip(cuts, cuts[1:])]))
     if len(shapes) != 12:
         raise ValueError('Expected 12 Taipei districts')
 
-    def contains(lon, lat):
+    def district_at(lon, lat):
         x, y = project.transform(lon, lat)
-        for (west, south, east, north), rings in shapes:
+        for district, (west, south, east, north), rings in shapes:
             if not (west <= x <= east and south <= y <= north):
                 continue
             inside = False
@@ -68,14 +69,14 @@ def city_mask(raw):
                     if (y1 > y) != (y2 > y) and x < x1 + (x2-x1) * (y-y1) / (y2-y1):
                         inside = not inside
             if inside:
-                return True
-        return False
+                return district
+        return None
 
-    return contains
+    return district_at
 
 
 def build(folder, retrieved_at):
-    in_city = city_mask(read_feed('taipei-boundaries', folder))
+    district_at = city_districts(read_feed('taipei-boundaries', folder))
     places = {}
 
     def add(source, category, name, lon, lat, *, note, address=None, aliases=(), wheelchair=None, indoor=None):
@@ -85,13 +86,14 @@ def build(folder, retrieved_at):
             lon, lat = round(float(lon), 7), round(float(lat), 7)
         except (ValueError, TypeError):
             return
-        if not in_city(lon, lat):
+        district = district_at(lon, lat)
+        if not district:
             return
         name = name.strip()
         key = f'{source}|{unicodedata.normalize("NFKC", name)}|{lon:.6f},{lat:.6f}'
         place_id = f'{source}-{sha256(key.encode()).hexdigest()[:18]}'
         places.setdefault(place_id, dict(
-            id=place_id, name=name, aliases=list(aliases), category=category, coordinate=[lon, lat],
+            id=place_id, name=name, aliases=list(dict.fromkeys([*aliases, district])), category=category, coordinate=[lon, lat],
             sourceId=source, sourceUrl=FEEDS[source][1], retrievedAt=retrieved_at, verifiedAt=None,
             address=address, openingHours=None, wheelchair=wheelchair, level=None, indoor=indoor,
             widthM=None, slopePercent=None, photos=[], note=note, routePlaceId=None, contextId=None,
