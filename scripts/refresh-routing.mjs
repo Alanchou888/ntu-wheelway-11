@@ -3,7 +3,9 @@ import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { inBbox } from './data-normalization.mjs'
 
-export const BOUNDS = [121.5338, 25.0116, 121.5446, 25.022]
+import bounds from './routing-bounds.json' with { type: 'json' }
+
+export const BOUNDS = bounds
 const box = [BOUNDS[1], BOUNDS[0], BOUNDS[3], BOUNDS[2]].join(',')
 // Re-read node tags as well: barriers and kerbs are often mapped as points.
 const routingQuery = `[out:json][timeout:22];way[highway](${box});out body;>;out body qt;`

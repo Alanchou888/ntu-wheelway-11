@@ -5,10 +5,10 @@ import {distance} from './routes'
 export const categoryLabels:Record<CatalogCategory,string>={building:'建物',toilet:'廁所',elevator:'電梯',water:'飲水',rest:'休息',ramp:'坡道',landmark:'景點',field:'實勘點'}
 export const catalogCategories=Object.keys(categoryLabels) as CatalogCategory[]
 const canonical=(value:string)=>value.normalize('NFKC').toLocaleLowerCase('en').replaceAll('臺','台').replace(/[\s\p{P}]/gu,'')
-export function parsePlaceCatalog(value:unknown):PlaceCatalog{
+function parseCatalog(value:unknown, limit:number):PlaceCatalog{
   if(!value||typeof value!=='object')throw new Error('地點資料格式不完整')
   const data=value as PlaceCatalog
-  if(data.version!==1||!Array.isArray(data.places)||!data.places.length||data.places.length>500||!Array.isArray(data.sources)||!Array.isArray(data.bbox)||data.bbox.length!==4||!data.bbox.every(Number.isFinite))throw new Error('地點資料格式不完整')
+  if(data.version!==1||!Array.isArray(data.places)||!data.places.length||data.places.length>limit||!Array.isArray(data.sources)||!Array.isArray(data.bbox)||data.bbox.length!==4||!data.bbox.every(Number.isFinite))throw new Error('地點資料格式不完整')
   const ids=new Set<string>()
   for(const p of data.places){
     if(!p||typeof p.id!=='string'||!p.id||p.id.length>120||ids.has(p.id)||typeof p.name!=='string'||!p.name.trim()||!catalogCategories.includes(p.category)||!Array.isArray(p.coordinate)||p.coordinate.length!==2||!p.coordinate.every(Number.isFinite)||Math.abs(p.coordinate[0])>180||Math.abs(p.coordinate[1])>90||!Array.isArray(p.aliases)||!p.aliases.every(a=>typeof a==='string')||p.verifiedAt!==null||!Number.isFinite(Date.parse(p.retrievedAt))||!data.sources.some(s=>s.id===p.sourceId)||!/^https:\/\//.test(p.sourceUrl)||p.routePlaceId!==null&&(!['library','boya'].includes(p.routePlaceId)||p.id!==p.routePlaceId))throw new Error('地點資料有無法使用的欄位')
@@ -18,7 +18,16 @@ export function parsePlaceCatalog(value:unknown):PlaceCatalog{
     if(!Array.isArray(p.photos)||p.photos.some(photo=>typeof photo.src!=='string'||!/^https:\/\/|^\/(?!\/)/.test(photo.src)||typeof photo.alt!=='string'||typeof photo.caption!=='string'))throw new Error('地點照片格式不完整')
     ids.add(p.id)
   }
+  return data
+}
+export function parsePlaceCatalog(value:unknown):PlaceCatalog{
+  const data=parseCatalog(value,500)
   if(!['library','boya'].every(id=>data.places.some(p=>p.id===id&&p.routePlaceId===id)))throw new Error('缺少校園地點')
+  return data
+}
+export function parseTaipeiPlaces(value:unknown):PlaceCatalog{
+  const data=parseCatalog(value,6000)
+  if(!data.places.every(p=>p.id.startsWith(`${p.sourceId}-`)&&p.sourceId.startsWith('taipei-')&&p.routePlaceId===null))throw new Error('臺北市地點資料格式不完整')
   return data
 }
 export function fallbackPlaces(campus:Campus):PlaceCatalog{

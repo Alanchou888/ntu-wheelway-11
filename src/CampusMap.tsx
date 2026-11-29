@@ -153,7 +153,7 @@ export default function CampusMap(props: Props) {
 
   useEffect(() => {
     if (!rootRef.current) return
-    const map = L.map(rootRef.current, { zoomControl: false, minZoom: 15, maxZoom: 20, scrollWheelZoom: true, attributionControl: true }).setView([25.0182, 121.5386], 17)
+    const map = L.map(rootRef.current, { zoomControl: false, minZoom: 11, maxZoom: 20, scrollWheelZoom: true, attributionControl: true }).setView([25.0182, 121.5386], 17)
     mapRef.current = map
     fittedView.current = ''
     inspectedSegment.current = ''
@@ -191,6 +191,7 @@ export default function CampusMap(props: Props) {
     }
     wmsRef.current = L.tileLayer.wms('https://map.ntu.edu.tw/geoNtuPublic/wms', {
       layers: 'gis:building_incamp,gis:ntu_road', format: 'image/png', transparent: true,
+      bounds: L.latLngBounds([25.012, 121.531], [25.023, 121.544]),
       version: '1.1.1', opacity: .26, maxZoom: 20, attribution: '<a href="https://map.ntu.edu.tw/" target="_blank" rel="noopener noreferrer">臺大校園 WMS</a>',
     })
     wmsRef.current.on('tileerror', () => setCampusError(true))
@@ -368,12 +369,14 @@ export default function CampusMap(props: Props) {
     const activeRoute = overviewRouteId ? props.routes.find(route => route.id === overviewRouteId) : undefined
     const activeFieldIds = activeRoute ? new Set(activeRoute.segments.flatMap(segment => segment.fieldPointIds ?? [])) : undefined
     const bounds=map.getBounds().pad(.05)
+    const matchingIds = new Set(filtered ? catalogMatches.map(place => place.id) : [])
     const shown = props.catalogPlaces.filter(place => {
       if (place.id === props.selectedPlaceId) return true
       if (!bounds.contains(latlng(place.coordinate))) return false
-      if (filtered) return catalogMatches.some(match => match.id === place.id)
+      if (filtered) return matchingIds.has(place.id)
       if (showWalkedPoints && place.category === 'field') return !activeFieldIds || activeFieldIds.has(place.id)
       if (theme === 'facilities') return place.category !== 'building' && place.category !== 'landmark'
+      if (zoom >= 17 && (place.sourceId === 'taipei-metro' || place.sourceId === 'taipei-toilets')) return true
       return !!place.routePlaceId || showFacilities && place.category === 'ramp' ||
         zoom >= 17 && place.category === 'landmark' || zoom >= 19 && place.category === 'building'
     })
@@ -421,9 +424,16 @@ export default function CampusMap(props: Props) {
         }
       })
     }
+    const cityCells = new Set<string>()
     for(const place of shown){
       if (groupedIds.has(place.id) || !markerFits(latlng(place.coordinate))) continue
       const active=place.id===props.selectedPlaceId
+      if (!active && zoom < 18 && /^taipei-(attractions|toilets|metro)$/.test(place.sourceId)) {
+        const point = map.latLngToLayerPoint(latlng(place.coordinate))
+        const cell = `${Math.floor(point.x / 48)},${Math.floor(point.y / 48)}`
+        if (cityCells.has(cell)) continue
+        cityCells.add(cell)
+      }
       const field = fieldObservation(place.id)
       const kind = field ? fieldKinds[field.kind] : undefined
       const element=document.createElement('span')

@@ -1,4 +1,4 @@
-"""Optional fallback: trim a Geofabrik Taiwan PBF to the NTU routing area.
+"""Trim a Geofabrik Taiwan PBF to the Gongguan–Daan Forest Park pilot.
 
 Install pyosmium (pip install osmium), then pass the PBF and a temporary JSON
 path. Run routes:refresh -- --input <temporary JSON> to publish the snapshot.
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import osmium
 
-BOUNDS = (121.5338, 25.0116, 121.5446, 25.022)
+BOUNDS = tuple(json.loads(Path(__file__).with_name('routing-bounds.json').read_text(encoding='utf-8')))
 SOURCE = 'https://download.geofabrik.de/asia/taiwan.html'
 NODE_TAGS = {
     'barrier', 'locked', 'foot', 'access', 'wheelchair', 'kerb', 'width',

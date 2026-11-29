@@ -12,7 +12,7 @@ import { FieldSummary, FieldSymbol } from './PlaceDiscovery'
 import { formatDate, formatDistance } from './routes'
 import { estimateSpeedKmh, maxSnapM, reportSummary, smoothnessLabel, surfaceLabel } from './routing-plan'
 import type { PlannedLeg, PlannedRoute, PlanningResult } from './routing-plan'
-import { networkUrl } from './routing-network'
+import { inRoutingBounds, networkUrl, pilotRoutingBounds } from './routing-network'
 import type { RoutingNetwork } from './routing-network'
 import type { CatalogPlace } from './types'
 import './planner.css'
@@ -73,8 +73,8 @@ function EndpointField({ slot, value, places, onPlace, onMap, onClear }: {
 }
 
 const failures: Record<Exclude<PlanningResult['status'], 'ok'>, string> = {
-  'outside-a': '起點 A 在臺大及周邊的路網範圍外，請在校園附近選點。',
-  'outside-b': '終點 B 在臺大及周邊的路網範圍外，請在校園附近選點。',
+  'outside-a': '起點 A 在試算區外。請在公館、臺大到大安森林公園一帶選點。',
+  'outside-b': '終點 B 在試算區外。請在公館、臺大到大安森林公園一帶選點。',
   'unsnapped-a': `起點 A 的 ${maxSnapM} 公尺內找不到可接入的路網，請改選鄰近的步道或入口。`,
   'unsnapped-b': `終點 B 的 ${maxSnapM} 公尺內找不到可接入的路網，請改選鄰近的步道或入口。`,
   'same-access': '起點和終點接到同一個位置，請選擇不同的起終點。',
@@ -150,10 +150,12 @@ export default function PlannerPanel(props: Props) {
   const { plan, network, result, selected, activeLeg } = props
   const legIndex = activeLeg && selected ? selected.legs.indexOf(activeLeg) : -1
   const requests = useMemo(() => selected ? routeMeasurementRequests(selected.legs) : [], [selected])
-  const places = useMemo(() => props.places.filter(canPlanToPlace), [props.places])
+  const bounds = network?.bounds ?? pilotRoutingBounds
+  const places = useMemo(() => props.places.filter(place => canPlanToPlace(place) && inRoutingBounds(place.coordinate,bounds)), [props.places,bounds])
   return <section className="planner-panel" aria-labelledby="panel-heading">
     <button className="back-link" type="button" onClick={props.onBack}><ArrowLeft size={16} aria-hidden="true" />返回地圖</button>
     <h1 id="panel-heading" tabIndex={-1}>路線規劃</h1>
+    <p className="planner-source-note">試算區涵蓋公館、臺大到大安森林公園一帶。</p>
     <div className="planner-endpoints">
       {(['start', 'end'] as const).map(slot => <EndpointField key={slot}
         slot={slot} value={plan[slot]} places={places} onPlace={place => props.onPlace(slot, place)}
@@ -169,7 +171,7 @@ export default function PlannerPanel(props: Props) {
     {props.networkError ? <div className="planner-message" role="alert">
       <p>路網資料暫時無法載入。地圖與原有試走路線仍可查看。</p>
       <button type="button" className="button secondary" onClick={props.onRetry}>重新載入路網</button>
-    </div> : !network ? <p className="planner-message" role="status">載入校園路網中…</p> : !result
+    </div> : !network ? <p className="planner-message" role="status">載入步行路網中…</p> : !result
       ? <p className="planner-message">選好起終點後，地圖會自動算出路線。</p>
       : result.status !== 'ok' ? <p className="planner-message" role="alert">{failures[result.status]}</p> : selected && <>
         <h2>規劃結果</h2>

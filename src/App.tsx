@@ -540,7 +540,7 @@ export default function App() {
     if (selectedPlace) planFromPlace(action === 'from' ? 'start' : 'end', selectedPlace)
   }
   const placeEntrances = selectedPlace?.routePlaceId ? [...new Map(routes.flatMap(route => [route.originEntrance, route.destinationEntrance]).filter(entrance => entrance.placeId === selectedPlace.routePlaceId).map(entrance => [entrance.id, entrance])).values()] : []
-  const placesTitle = placeQuery.trim() ? '搜尋結果' : fieldGroup?.title ?? (state.category ? categoryLabels[state.category] : '校園地點')
+  const placesTitle = placeQuery.trim() ? '搜尋結果' : fieldGroup?.title ?? (state.category ? categoryLabels[state.category] : '臺北市地點')
   const planReportNote = community.truncated ? '社群回報只載入部分，沿途可能還有其他路況。'
     : !conditionDataReady(community.fetchedAt, community.error, community.now) ? '目前未能取得完整的近期社群路況。' : ''
   const collapsed = discovering
@@ -712,7 +712,7 @@ export default function App() {
         onSelectSegment={id => { const route = routes.find(item => item.segments.some(segment => segment.id === id)); if (route) openRoute(route, id) }} />
     </main>}
     <OfflineStatus />
-    {showSources && campus && <SourceDialog campus={{ ...campus, sources: [...campus.sources, ...(catalog?.sources.filter(source => source.id === 'osm-amenities' || source.id === 'taipei-public-ramps') ?? [])] }} onClose={() => setShowSources(false)} />}
+    {showSources && campus && <SourceDialog campus={{ ...campus, sources: [...campus.sources, ...(catalog?.sources.filter(source => !campus.sources.some(existing => existing.id === source.id)) ?? [])] }} onClose={() => setShowSources(false)} />}
     {campus && <CommunityDialog open={communityOpen} onClose={() => setCommunityOpen(false)} data={community}
       segments={reportSegments} practiceSegments={communitySegments} intent={communityIntent}
       mapReady={!!reportRoads} mapError={routing.error} onMapRetry={routing.retry} onMapPick={beginCommunityPick}

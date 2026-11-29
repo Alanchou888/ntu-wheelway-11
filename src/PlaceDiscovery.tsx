@@ -6,6 +6,7 @@ import {categoryLabels,findPlaces,placeCategories} from './places'
 import {distance,formatDate,formatDistance} from './routes'
 import {fieldKinds,fieldObservation,formatFieldAngle} from './field-observations'
 import {canPlanToPlace} from './planning-params'
+import {inRoutingBounds,pilotRoutingBounds} from './routing-network'
 import type {FieldObservation} from './field-observations'
 import {BoyaFloorPlan,boyaFloorPointIds} from './BoyaFloorPlan'
 import PhotoGallery from './PhotoGallery'
@@ -69,7 +70,7 @@ export function PlaceSearch({places,query,category,selected,recent,onQuery,onCho
         })}</ul>
         {!options.length&&<p className="suggestions-empty">找不到「{query.slice(0,50)}」。試試「總圖」「博雅」或設施類別。</p>}
         <button className="suggestions-all" onClick={()=>{setOpen(false);onBrowse()}}>查看{query.trim()?'全部搜尋結果':'地點清單'}<ArrowRight size={16}/></button>
-        <p className="suggestions-scope">搜尋臺大校總區景點、設施和實勘點</p>
+        <p className="suggestions-scope">搜尋臺北市景點、無障礙設施和臺大實勘點</p>
       </div>}
     </div>
     <div className="place-category-strip" role="group" aria-label="地點分類">
@@ -126,9 +127,13 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
   const heading=useRef<HTMLHeadingElement>(null)
   useEffect(()=>{heading.current?.focus({preventScroll:true})},[])
   const field=fieldObservation(place.id)
-  const planHere = canPlanToPlace(place) ? onPlanEndpoint : undefined
-  const googleMapsQuery = ['building', 'landmark'].includes(place.category)
-    ? `${place.name}, ${place.address ?? '國立臺灣大學 臺北市大安區'}`
+  const inPilot = inRoutingBounds(place.coordinate,pilotRoutingBounds)
+  const planHere = inPilot && canPlanToPlace(place) ? onPlanEndpoint : undefined
+  const cityPlace = /^taipei-(attractions|metro|toilets)$/.test(place.sourceId)
+  const googleMapsQuery = cityPlace && place.category !== 'landmark'
+    ? `${place.coordinate[1]},${place.coordinate[0]}`
+    : ['building', 'landmark'].includes(place.category)
+    ? `${place.name}, ${place.address ?? (cityPlace ? '臺北市' : '國立臺灣大學 臺北市大安區')}`
     : null
   const angleSamples = field?.angles?.flatMap(reading => reading.degrees ?? []) ?? []
   const minAngle = Math.min(...angleSamples)
@@ -194,6 +199,7 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
       <button className="place-share" onClick={share}><Copy size={17} aria-hidden="true"/>分享</button>
     </div>
     {shareStatus}
+    {cityPlace && !inPilot && <p className="place-card-subtitle">此地點在公館至大安森林公園的路線試算區之外。</p>}
     {googleMapsQuery && <a className="place-external-map" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(googleMapsQuery)}`} target="_blank" rel="noreferrer">
       <MapPin size={17} aria-hidden="true" />在 Google 地圖查看<ArrowUpRight size={15} aria-hidden="true" />
     </a>}
@@ -205,7 +211,7 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
       {place.note&&!place.routePlaceId&&<div><dt>位置</dt><dd>{place.note}</dd></div>}
       {place.address&&<div><dt>地址</dt><dd>{place.address}</dd></div>}
       <div><dt>開放時間</dt><dd>{place.openingHours??'暫無資料'}</dd></div>
-      <div><dt>輪椅資訊</dt><dd>{wheelchair}</dd></div>
+      <div><dt>輪椅資訊</dt><dd>{place.sourceId==='taipei-toilets'||place.sourceId==='taipei-metro'?'來源列有無障礙設施，尚未實地查核。':wheelchair}</dd></div>
       {place.level&&<div><dt>{place.sourceId === 'osm-amenities' ? '樓層標記' : '樓層'}</dt><dd>{place.level}</dd></div>}
       {place.widthM!==null&&<div><dt>圖資路寬</dt><dd>{place.widthM} 公尺</dd></div>}
       {place.slopePercent!==null&&<div><dt>圖資坡度</dt><dd>{place.slopePercent}%</dd></div>}

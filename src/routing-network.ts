@@ -1,8 +1,10 @@
 import { fetchSnapshot } from './data-client'
 import type { Coordinate } from './types'
+import bounds from '../scripts/routing-bounds.json'
 
 export const networkUrl = '/data/routing-network.json'
 export type RoutingBounds = [west: number, south: number, east: number, north: number]
+export const pilotRoutingBounds = bounds as RoutingBounds
 
 export interface RoadWay {
   osmId: number

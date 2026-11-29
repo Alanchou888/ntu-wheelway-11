@@ -6,6 +6,7 @@ import { planEndpoint } from '../src/planning-params'
 import { publicHash } from '../src/public-navigation'
 import { fromHash } from '../src/routes'
 import { parseRoutingNetwork } from '../src/routing-network'
+import { parseTaipeiPlaces } from '../src/places'
 import type { RoadWay, RoutingNetwork } from '../src/routing-network'
 import { planRoutes } from '../src/routing-plan'
 import type { PlannedLeg } from '../src/routing-plan'
@@ -20,6 +21,21 @@ const north: Coordinate = [121.5373, 25.01835]
 const south: Coordinate = [121.5373, 25.01765]
 const now = Date.parse('2026-11-17T05:00:00Z')
 const sourceUrl = 'https://download.geofabrik.de/asia/taiwan.html'
+
+it('routes from an official Gongguan elevator to Daan Forest Park and rejects a city POI outside the pilot', () => {
+  const {places} = parseTaipeiPlaces(JSON.parse(readFileSync('public/data/taipei-places.json','utf8')))
+  const network = parseRoutingNetwork(JSON.parse(readFileSync('public/data/routing-network.json','utf8')))
+  const gongguan = places.find(place => place.name === '捷運公館站出口電梯1')!
+  const park = places.find(place => place.name === '大安森林公園')!
+  const tower = places.find(place => place.name === '台北101')!
+  const result = planRoutes(network,gongguan.coordinate,park.coordinate,'comfort')
+  expect(result.status).toBe('ok')
+  if (result.status === 'ok') {
+    expect(result.routes[0].distanceM).toBeGreaterThan(1000)
+    expect(result.routes[0].legs.some(leg => leg.way.inclinePercent === null)).toBe(true)
+  }
+  expect(planRoutes(network,gongguan.coordinate,tower.coordinate,'comfort').status).toBe('outside-b')
+})
 
 function road(osmId: number, nodes: number[], patch: Partial<RoadWay> = {}): RoadWay {
   return {

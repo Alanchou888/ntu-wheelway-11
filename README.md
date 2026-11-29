@@ -1,6 +1,6 @@
 # 輪椅友善路徑導航系統
 
-第 11 組輪椅友善路徑導航系統的 Web App 原始碼。可在臺大與周邊選起終點，沿公開路網規劃路線，也可看總圖與博雅的去回程、實勘照片與單點量測。
+第 11 組輪椅友善路徑導航系統的 Web App 原始碼。可搜尋臺北市景點、公廁和捷運無障礙出入口，在公館、臺大到大安森林公園一帶沿公開路網試算，也可看總圖與博雅的實勘路線、照片與單點量測。
 
 公開測試網址：https://ntu-wheelway-11.hsb7023.chatgpt.site/
 
@@ -81,6 +81,8 @@ npm.cmd run preview
 團隊可執行 `npm.cmd run team`，從 `http://127.0.0.1:5173/team` 編輯本機草稿或下載空白範本。
 
 `npm.cmd run places:refresh` 更新周邊設施快照。Overpass 暫時無法取得時，可用總圖與博雅周邊的小範圍 OpenStreetMap 地圖資料更新。若原有較大範圍的快照，則保留上一版。`npm.cmd run places:refresh -- --offline` 只驗證現有快照，不連線。搜尋與地點分類使用同站 `data/places.json`。樓層與輪椅可用性依來源標記顯示。最近查看只保存目前瀏覽器內最多 8 個公開地點 ID，可從搜尋建議清除。
+
+全市地點另存於 `public/data/taipei-places.json`。安裝 Python 的 `pyshp` 與 `pyproj` 後，執行 `python scripts/refresh-taipei-places.py` 下載更新。腳本使用臺北市官方區界篩選景點、無障礙廁座數大於零的公廁，以及捷運出入口電梯和坡道。路線試算範圍見 `scripts/routing-bounds.json`，路網使用 OpenStreetMap。政府設施點位與社群回報可在地圖上查閱，尚缺的路寬、坡度與通行資訊維持未知。
 
 ## 資料範圍
 
