@@ -15,6 +15,8 @@ import type { PlannedLeg, PlannedRoute, PlanningResult } from './routing-plan'
 import { inRoutingBounds, networkUrl, pilotRoutingBounds } from './routing-network'
 import type { RoutingNetwork } from './routing-network'
 import type { CatalogPlace } from './types'
+import { GradeReading, SlopeGuide } from './SlopeReference'
+import { inStreetReviewArea } from './street-evidence'
 import './planner.css'
 
 function EndpointField({ slot, value, places, onPlace, onMap, onClear }: {
@@ -109,13 +111,16 @@ function EvidenceLinks({ ids, onField }: { ids: string[]; onField: (id: string) 
   </li>)}</ul> : null
 }
 
-function LegDetails({ leg, onReport, onReportLeg }: { leg: PlannedLeg; onReport: (segmentId: string) => void; onReportLeg: (leg: PlannedLeg) => void }) {
+function LegDetails({ leg, onReport, onReportLeg, onStreetReview }: {
+  leg: PlannedLeg; onReport: (segmentId: string) => void; onReportLeg: (leg: PlannedLeg) => void
+  onStreetReview: (leg: PlannedLeg) => void
+}) {
   const { way } = leg
   return <div className="planner-leg" id="planner-leg-details">
     <div className="planner-leg-title"><strong>{leg.name}</strong><span>{formatDistance(leg.distanceM)}</span></div>
     {leg.teamSegmentNames.length > 0 && <p className="planner-team-note">此段在圖上與團隊試走線重疊，可對照試走紀錄。</p>}
     <dl>
-      <div><dt>坡度幅度</dt><dd>{way.inclinePercent === null ? '未知' : `${Math.abs(way.inclinePercent)}%`}</dd></div>
+      <div><dt>圖資坡度</dt><dd><GradeReading grade={way.inclinePercent} /></dd></div>
       <div><dt>路寬標記</dt><dd>{way.widthM === null ? '未知' : `${way.widthM} m`}</dd></div>
       <div><dt>路面</dt><dd>{surfaceLabel(way.surface)}</dd></div>
       <div><dt>平整度</dt><dd>{smoothnessLabel(way.smoothness)}</dd></div>
@@ -128,7 +133,10 @@ function LegDetails({ leg, onReport, onReportLeg }: { leg: PlannedLeg; onReport:
         {report.measurements && <span>使用者單點量測 · {reportMeasurementLabels(report.measurements).join(' · ')}</span>}
         <small>{report.counts.exists ? '有人確認仍存在' : '待他人確認'}</small>
       </button></li>)}</ul>}
-    {!way.separateLevel && <button type="button" className="community-link planner-leg-report" onClick={() => onReportLeg(leg)}>回報這一段</button>}
+    {!way.separateLevel && <div className="place-evidence-actions">
+      {leg.coordinates.some(inStreetReviewArea) && <button type="button" className="button secondary" onClick={() => onStreetReview(leg)} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />查看沿途街景</button>}
+      <button type="button" className="button secondary" onClick={() => onReportLeg(leg)}>回報這一段</button>
+    </div>}
     <a href={`https://www.openstreetmap.org/way/${way.osmId}`} target="_blank" rel="noreferrer">查看這段的 OpenStreetMap 資料</a>
   </div>
 }
@@ -143,6 +151,7 @@ interface Props {
   onCandidate: (id: string) => void; onLeg: (id: string) => void; onField: (id: string) => void
   onBack: () => void; onCopy: () => void; onSave: () => void; onReport: (segmentId: string) => void
   onReportLeg: (leg: PlannedLeg, field?: RequestedMeasurement) => void
+  onStreetReview: (leg: PlannedLeg) => void
   onRetry: () => void; onDraft: () => void; preview?: ReactNode
 }
 
@@ -180,10 +189,12 @@ export default function PlannerPanel(props: Props) {
         <RouteCards routes={result.routes} selected={selected} onChoose={props.onCandidate} />
         <h2>沿途路況</h2>
         <dl className="planner-route-metrics">
-          <div><dt>已標最大坡度</dt><dd>{selected.markedSlopeMax === null ? '未知' : `${selected.markedSlopeMax}%`}</dd></div>
+          <div><dt>圖資已標最大坡度</dt><dd><GradeReading grade={selected.markedSlopeMax} /></dd></div>
           <div><dt>已標最窄路寬</dt><dd>{selected.markedWidthMin === null ? '未知' : `${selected.markedWidthMin} m`}</dd></div>
         </dl>
+        {selected.markedSlopeMax !== null && <SlopeGuide />}
         <div className="planner-route-notes">
+          {selected.markedSlopeMax !== null && selected.legs.some(leg => leg.way.inclinePercent === null) && <p>部分路段缺坡度，最大值只涵蓋有標記的路段。</p>}
           {plan.preference === 'gentle' && result.routes.every(route => route.markedSlopeMax === null) && <p>這些路線都缺坡度資料，無法判斷哪條較平緩。</p>}
           {selected.teamM > 0 && <p>約 {formatDistance(selected.teamM)} 與團隊試走線重疊。</p>}
           {props.reportsNote && <p>{props.reportsNote}</p>}
@@ -200,7 +211,7 @@ export default function PlannerPanel(props: Props) {
               {selected.legs.map((leg, index) => <option key={leg.id} value={leg.id}>第 {index + 1} 段 · {leg.name} · {formatDistance(leg.distanceM)}</option>)}
             </select>
           </label>
-          {activeLeg && legIndex >= 0 && <LegDetails leg={activeLeg} onReport={props.onReport} onReportLeg={props.onReportLeg} />}
+          {activeLeg && legIndex >= 0 && <LegDetails leg={activeLeg} onReport={props.onReport} onReportLeg={props.onReportLeg} onStreetReview={props.onStreetReview} />}
         </details>
         {requests.length > 0 && <details className="planner-details planner-measurement-requests">
           <summary><span><Ruler size={16} aria-hidden="true" />幫忙補資料（{requests.length}）</span><ChevronDown size={15} aria-hidden="true" /></summary>

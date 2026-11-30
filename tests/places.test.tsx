@@ -87,7 +87,9 @@ describe('place information disclosure',()=>{
     const field = fieldCatalog.places.find(place => place.id === 'field-boya-indoor-ramp')!
     const html = renderToStaticMarkup(<PlaceCard place={field} catalog={fieldCatalog} entrances={[]} mode="demo" onClose={()=>{}} onEndpoint={()=>{}} onChoose={()=>{}} shareUrl="https://example.test/"/>)
     expect(html).toContain('約 89 公分')
-    expect(html).toContain('<dt>單點傾角</dt><dd><strong>−4°</strong>')
+    expect(html).toContain('<dt>手機單點傾角 · 方向未記錄</dt><dd><strong>−4°</strong>')
+    expect(html).toContain('若沿行進方向量測')
+    expect(html).toContain('較陡，推行可能費力')
     expect(html).toContain('手動輪椅可以過，但電動輪椅會太窄。')
     expect(html).not.toContain('行進方向的坡度尚未確認')
     expect(html).toContain('IMG_9238 約 00:00.87')
@@ -102,10 +104,11 @@ describe('place information disclosure',()=>{
     const fieldCatalog = withFieldObservations(catalog)
     const field = fieldCatalog.places.find(place => place.id === 'field-library-ramp')!
     const html = renderToStaticMarkup(<PlaceCard place={field} catalog={fieldCatalog} entrances={[]} mode="demo" onClose={()=>{}} onEndpoint={()=>{}} onChoose={()=>{}} shareUrl="https://example.test/"/>)
-    expect(html).toContain('手機單點傾角讀值範圍')
+    expect(html).toContain('手機單點傾角範圍')
     expect(html).toContain('−7° 至 −5°')
     expect(html).not.toContain('行進方向的坡度尚未確認')
     expect(html).toContain('−6°')
+    expect(html).toContain('超過一般坡道基準')
     expect(html).toContain('IMG_0961、IMG_0963')
     expect(html).toContain('IMG_0964 左側手機')
     expect(html).toContain('IMG_0964 右側手機')
@@ -113,7 +116,8 @@ describe('place information disclosure',()=>{
   })
   it('shows unknown hours, separate route endpoints and public sources',()=>{
     const html=renderToStaticMarkup(<PlaceCard place={library} catalog={catalog} entrances={[]} mode="demo" onClose={()=>{}} onEndpoint={()=>{}} onChoose={()=>{}} shareUrl="https://example.test/#place=library"/>)
-    expect(html).toContain('暫無資料');expect(html).toContain('路線起終點另有標記');expect(html).toContain('資料說明');expect(html).toContain('尚無現場照片')
+    expect(html).toContain('暫無資料');expect(html).toContain('路線起終點另有標記');expect(html).toContain('資料說明')
+    expect(html).not.toContain('地點照片')
   })
   it('omits route actions on unconnected points',()=>{
     const html=renderToStaticMarkup(<PlaceCard place={catalog.places.find(p=>!p.routePlaceId)!} catalog={catalog} entrances={[]} mode="demo" onClose={()=>{}} onEndpoint={()=>{}} onChoose={()=>{}} shareUrl="https://example.test/"/>)

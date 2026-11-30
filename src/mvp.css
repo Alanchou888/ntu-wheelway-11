@@ -146,6 +146,10 @@
   box-shadow: 0 2px 7px #173e5b10; font-size: 12px; white-space: nowrap; cursor: pointer;
 }
 .facility-more summary::-webkit-details-marker { display: none; }
+@media (max-width: 360px) {
+  .mvp .place-category-strip { gap: 5px; }
+  .mvp .place-category-strip > button, .mvp .facility-more summary { padding-inline: 9px; }
+}
 .mvp .facility-more[open] summary, .mvp .facility-more summary.selected { border-color: #205db6; background: #e6effd; color: #17488e; }
 .mvp .facility-options {
   position: absolute; z-index: 3; top: 100%; left: 4px;

@@ -90,6 +90,11 @@
 .place-nearby button{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border);width:100%;padding:10px 0;text-align:left;min-height:58px;background:#fff;color:#3e5a72}
 .place-nearby button>span{flex:1;min-width:0;font-size:12px;overflow-wrap:anywhere}
 .place-nearby small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.place-nearby button > .field-symbol { flex: 0 0 auto; }
+.place-building-access { margin: 16px 0; }
+.place-building-access small { font-size: .75rem; line-height: 1.5; }
+.place-evidence-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.place-evidence-actions .button { min-height: 44px; }
 .place-source{display:flex;align-items:flex-start;gap:9px;border-top:1px solid var(--border);padding-top:16px;margin-top:22px;font-size:11px;line-height:1.9;color:var(--muted)}
 .place-source>svg{flex-shrink:0;color:#8a642f;margin-top:3px}
 .place-source strong{font-size:12px;font-weight:600;color:#80501a}
@@ -114,7 +119,7 @@
 .field-readings dt { font-size: 12px; color: #48675f; }
 .field-readings dd { margin: 2px 0 0; }
 .field-readings dd strong { color: #155d52; font-size: 21px; font-variant-numeric: tabular-nums; }
-.field-readings dd span { display: block; color: #31554d; font-size: 12px; line-height: 1.65; }
+.field-readings dd > span:not(.slope-point-reference) { display: block; color: #31554d; font-size: 12px; line-height: 1.65; }
 .field-show-all { margin-top: 12px; }
 .field-source { margin-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; line-height: 1.75; }
 .field-source summary { min-height: 44px; padding: 11px 0; cursor: pointer; color: var(--green); font-weight: 600; }

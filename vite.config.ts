@@ -12,5 +12,9 @@ export default defineConfig({
     },
   } },
   preview: { port: 4173, strictPort: true },
-  build: { outDir: 'dist/client', chunkSizeWarningLimit: 600 },
+  build: {
+    outDir: 'dist/client',
+    chunkSizeWarningLimit: 600,
+    rollupOptions: { output: { manualChunks: { leaflet: ['leaflet'] } } },
+  },
 })

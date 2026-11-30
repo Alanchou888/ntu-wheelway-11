@@ -34,10 +34,12 @@ import { initialPlan, planEndpoint } from './planning-params'
 import type { EndpointSlot, PlanEndpoint, PlanRequest } from './planning-params'
 import { planRoutes, reportSummary, surfaceLabel } from './routing-plan'
 import type { PlannedLeg, PlannedRoute } from './routing-plan'
-import { inRoutingBounds } from './routing-network'
+import { inRoutingBounds, pilotRoutingBounds } from './routing-network'
 import type { TourRoute } from './route-tour'
 import { useRoutingNetwork } from './useRoutingNetwork'
 import { conditionDataReady, validateReportPoint } from './road-conditions'
+import { inStreetReviewArea } from './street-evidence'
+import type { StreetReviewFocus } from './street-evidence'
 import './product.css'
 import './campus-design.css'
 import './route-experience.css'
@@ -119,7 +121,9 @@ function FieldLinks({ points, prefix, onSelect }: { points: FieldObservation[]; 
   </ul>
 }
 
-function SegmentInfo({ segment, onSelectField }: { segment: Segment; onSelectField: (id: string) => void }) {
+function SegmentInfo({ segment, onSelectField, onStreetReview }: {
+  segment: Segment; onSelectField: (id: string) => void; onStreetReview: () => void
+}) {
   const fields = (segment.fieldPointIds ?? []).flatMap(id => fieldObservation(id) ?? [])
   const facts = [
     ['最大坡度', segment.maxSlopePercent, '%'],
@@ -134,6 +138,9 @@ function SegmentInfo({ segment, onSelectField }: { segment: Segment; onSelectFie
     {fields.some(point => boyaFloorPointIds.has(point.id)) && <BoyaFloorPlan key={segment.id} />}
     {fields.length ? <FieldLinks points={fields} prefix="segment" onSelect={onSelectField} />
       : <p className="segment-no-points">這一段尚無實勘點。</p>}
+    {!segment.approximate && segment.coordinates.some(inStreetReviewArea) && <div className="place-evidence-actions">
+      <button type="button" className="button secondary" onClick={onStreetReview} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />查看沿途街景</button>
+    </div>}
     <details className="evidence-details segment-measurements">
       <summary>全段通行資料<ChevronDown size={15} aria-hidden="true" /></summary>
       <dl className="fact-grid">
@@ -159,8 +166,9 @@ export default function App() {
   const [placeFeedback, setPlaceFeedback] = useState('')
   const [fieldGroup, setFieldGroup] = useState<{ ids: string[]; title: string }>()
   const [showSources, setShowSources] = useState(false)
-  const [showStreetReview,setShowStreetReview]=useState(()=>new URLSearchParams(window.location.search).has('street-review'))
-  const streetReviewTrigger=useRef<HTMLButtonElement>(null)
+  const [streetReview,setStreetReview]=useState<{focus?: StreetReviewFocus} | undefined>(
+    ()=>new URLSearchParams(window.location.search).has('street-review') ? {} : undefined)
+  const streetReviewTrigger=useRef<HTMLElement | null>(null)
   const [copyMessage, setCopyMessage] = useState('')
   const [copyFallback, setCopyFallback] = useState(false)
   const [favorites, setFavorites] = useState(readFavorites)
@@ -432,6 +440,24 @@ export default function App() {
       requestAnimationFrame(() => panelRef.current?.querySelector<HTMLButtonElement>('.sheet-collapsed .tour-play')?.focus({ preventScroll: true }))
     }
   }
+  const openStreetReview = (focus?: StreetReviewFocus) => {
+    tour.pause()
+    streetReviewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setStreetReview({ focus })
+  }
+  const closeStreetReview = (restoreFocus = true) => {
+    setStreetReview(undefined)
+    const url = new URL(window.location.href)
+    if (url.searchParams.has('street-review')) {
+      url.searchParams.delete('street-review')
+      window.history.replaceState(window.history.state, '', url)
+    }
+    if (restoreFocus) requestAnimationFrame(() => {
+      const trigger = streetReviewTrigger.current
+      const target = trigger?.isConnected && trigger !== document.body ? trigger : document.getElementById('street-review-open')
+      target?.focus({ preventScroll: true })
+    })
+  }
   const openCommunity = (segmentId = '', coordinate?: Coordinate | null, compose = false, measurement?: RequestedMeasurement) => {
     tour.pause()
     setCommunityIntent({ segmentId, coordinate, compose, measurement })
@@ -447,11 +473,16 @@ export default function App() {
     setCommunityOpen(false)
     setCommunityPickError('')
     setCommunityPicking(true)
+    if (!communityIntent.segmentId && communityIntent.coordinate) {
+      const coordinate = communityIntent.coordinate
+      setCommunityFocus(previous => ({ coordinate, request: (previous?.request ?? 0) + 1 }))
+    }
     if (mobile) setSheetSize('map')
   }
   const finishCommunityPick = () => {
     setCommunityPicking(false)
     setCommunityPickError('')
+    if (!communityIntent.segmentId && communityIntent.coordinate) setCommunityFocus(undefined)
     if (mobile) setSheetSize(reportSheet.current)
   }
   const commitCommunityPick = (point: Coordinate) => {
@@ -568,7 +599,7 @@ export default function App() {
           const active = item.screen === 'compare' ? mapScreen : state.screen === item.screen
           return <button key={item.screen} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onClick={() => item.screen === 'compare' ? showDirections() : navigate({ screen: item.screen })}><item.icon size={17} aria-hidden="true" /><span>{item.label}</span></button>
         })}
-        <button ref={streetReviewTrigger} className="street-review-open" onClick={()=>setShowStreetReview(true)} aria-haspopup="dialog"><Camera size={17} aria-hidden="true" /><span>街景</span></button>
+        <button id="street-review-open" className="street-review-open" onClick={()=>openStreetReview()} aria-haspopup="dialog"><Camera size={17} aria-hidden="true" /><span>街景</span></button>
         <button disabled={!campus} onClick={() => openCommunity()} aria-haspopup="dialog"><MessageSquare size={17} aria-hidden="true" /><span>路況</span></button>
       </nav>
     </header>
@@ -593,6 +624,8 @@ export default function App() {
             <PlaceCard key={selectedPlace.id} place={selectedPlace} catalog={catalog} entrances={placeEntrances} mode="demo"
               onClose={closePlace} backLabel={hasPlaceList ? '返回地點清單' : planning ? '返回規劃路線' : state.screen === 'detail' ? '返回路線' : '返回地圖'}
               onEndpoint={setPlaceEndpoint} onPlanEndpoint={setPlacePlanEndpoint}
+              onStreetReview={inStreetReviewArea(selectedPlace.coordinate) ? () => openStreetReview({ name: selectedPlace.name, coordinates: [selectedPlace.coordinate] }) : undefined}
+              onNearbyReport={inRoutingBounds(selectedPlace.coordinate, pilotRoutingBounds) ? () => openCommunity('', selectedPlace.coordinate) : undefined}
               onChoose={choosePlace} shareUrl={window.location.origin + window.location.pathname + publicHash({ ...state, category: undefined })} />
           </> : state.placeId ? <section className="place-empty">
             <h1 id="place-heading" tabIndex={-1}>{placeData.loading ? '載入地點' : '找不到這個地點'}</h1>
@@ -612,6 +645,7 @@ export default function App() {
               onPreference={preference => changePlan({ ...plan, preference })}
               onCandidate={selectPlannedRoute} onLeg={selectPlannedLeg} onField={choosePlaceById}
               onBack={showDirections} onCopy={copyLink} onSave={savePlanned} onReport={openCommunity} onReportLeg={openPlannedReport} onRetry={routing.retry}
+              onStreetReview={leg => openStreetReview({ name: leg.name, coordinates: leg.coordinates })}
               onDraft={() => { tour.pause(); setDraftCoordinate(undefined); setDraftRoute(planned) }}
               preview={plannedTour && <details className="planner-details" onToggle={event => { if (!event.currentTarget.open && sheetSize !== 'map') tour.pause() }}>
                 <summary>路線預演<ChevronDown size={15} aria-hidden="true" /></summary>
@@ -648,7 +682,8 @@ export default function App() {
                     requestAnimationFrame(() => document.getElementById('field-section-heading')?.focus())
                   }}><span>{index + 1}</span><div><strong>{segment.name}</strong><small>{segment.approximate ? '館內走向約略' : formatDistance(lineDistance(segment.coordinates))}</small></div><ChevronRight size={15} aria-hidden="true" /></button>)}</div>
                 </details>
-                <SegmentInfo segment={activeSegment} onSelectField={choosePlaceById} />
+                <SegmentInfo segment={activeSegment} onSelectField={choosePlaceById}
+                  onStreetReview={() => openStreetReview({ name: activeSegment.name, coordinates: activeSegment.coordinates })} />
                 {tourRoute && <details className="mobile-route-preview" onToggle={event => { if (!event.currentTarget.open) tour.pause() }}>
                   <summary>路線預演<ChevronDown size={16} aria-hidden="true" /></summary>
                   <RouteExplorer route={tourRoute} tour={tour} onInspect={inspectTourSegment} onStart={startTour} />
@@ -719,12 +754,11 @@ export default function App() {
     </main>}
     <OfflineStatus />
     {showSources && campus && <SourceDialog campus={{ ...campus, sources: [...campus.sources, ...(catalog?.sources.filter(source => !campus.sources.some(existing => existing.id === source.id)) ?? [])] }} onClose={() => setShowSources(false)} />}
-    {showStreetReview && <Suspense fallback={<p className="sr-only" role="status">載入校園街景…</p>}><StreetReviewDialog onClose={()=>{
-      setShowStreetReview(false)
-      const url=new URL(window.location.href)
-      if(url.searchParams.has('street-review')){url.searchParams.delete('street-review');window.history.replaceState(window.history.state,'',url)}
-      requestAnimationFrame(()=>streetReviewTrigger.current?.focus())
-    }}/></Suspense>}
+    {streetReview && <Suspense fallback={<p className="sr-only" role="status">載入校園街景…</p>}><StreetReviewDialog
+      focus={streetReview.focus} onClose={() => closeStreetReview()}
+      onField={catalog ? id => { closeStreetReview(false); choosePlaceById(id) } : undefined}
+      onReport={campus ? coordinate => { closeStreetReview(false); openCommunity('', coordinate) } : undefined}
+    /></Suspense>}
     {campus && <CommunityDialog open={communityOpen} onClose={() => setCommunityOpen(false)} data={community}
       segments={reportSegments} practiceSegments={communitySegments} intent={communityIntent}
       mapReady={!!reportRoads} mapError={routing.error} onMapRetry={routing.retry} onMapPick={beginCommunityPick}

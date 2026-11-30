@@ -1,6 +1,7 @@
 import type { Coordinate, Route, Segment } from './types'
 import { categories, reportState } from './community-model'
 import type { CommunityReport, CommunitySegment } from './community-model'
+import { gradeTier, slopeTiers } from './slope-reference'
 
 // Coordinates are [longitude, latitude]. Local projection is sufficient for campus distances.
 export function projectOntoLine(point: Coordinate, line: Coordinate[]): { coordinate: Coordinate; offsetM: number } {
@@ -69,8 +70,6 @@ export function filterConditions(candidates: { accepted: Route[]; excluded: { ro
 }
 
 export function slopeStyle(value: number | null): { color: string; label: string; dashArray?: string } {
-  if (value === null || !Number.isFinite(value)) return { color: '#67778a', label: '坡度未知', dashArray: '3 6' }
-  if (value <= 3) return { color: '#205db6', label: '坡度 ≤ 3%' }
-  if (value <= 5) return { color: '#98601e', label: '坡度 > 3% 至 5%', dashArray: '10 4' }
-  return { color: '#973628', label: '坡度 > 5%', dashArray: '3 4' }
+  const tier = gradeTier(value)
+  return tier ? slopeTiers[tier] : { color: '#67778a', label: '坡度未知', dashArray: '3 6' }
 }

@@ -106,9 +106,9 @@ describe('theme and link contracts',()=>{
   })
   it('labels thresholds and unknown values without claiming a safety grade',()=>{
     expect(slopeStyle(null).label).toContain('未知')
-    expect(slopeStyle(3).label).toBe('坡度 ≤ 3%')
-    expect(slopeStyle(5).label).toBe('坡度 > 3% 至 5%')
-    expect(slopeStyle(5.1).label).toBe('坡度 > 5%')
+    expect(slopeStyle(5).label).toBe('坡度較緩')
+    expect(slopeStyle(8.33).label).toBe('較陡，推行可能費力')
+    expect(slopeStyle(8.34).label).toBe('超過一般坡道基準')
     const html=renderToStaticMarkup(<ThemeLegend theme="slope" simulatedSlopes />)
     expect(html).toContain('示範');expect(html).toContain('無全段資料')
     const walked=renderToStaticMarkup(<ThemeLegend theme="slope" simulatedSlopes={false} />)

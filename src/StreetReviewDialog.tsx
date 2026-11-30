@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
-import { ExternalLink, X } from 'lucide-react'
+import { Camera, ExternalLink, MessageSquare, X } from 'lucide-react'
+import { fieldObservation } from './field-observations'
+import { inRoutingBounds, pilotRoutingBounds } from './routing-network'
+import { FieldSlopeReading } from './SlopeReference'
+import { roadEvidence, streetEvidenceDistance, streetEvidenceRadiusM, streetReviewBounds } from './street-evidence'
+import type { StreetReviewFocus } from './street-evidence'
 import type { Coordinate } from './types'
 
 const dataRoot = '/data/street-review'
@@ -13,12 +18,19 @@ const books = { photos: '完整街景照片總表', issues: '街景問題判讀'
 const coverageLabels = ['缺近照支持', '僅一端有近照', '兩端有近照']
 const coverageColors = ['#667785', '#ab701b', '#0b7c6b']
 type Kind = keyof typeof kinds
+type KindFilter = Kind | 'all'
 type Point = { id:string; kind:Kind; name:string; coordinate:Coordinate; status?:string; note?:string; check?:string
   date?:string; platform?:string; roads?:string; position?:string; reference?:string; links:string[]; table:string; row:number }
 type Table = {id:string; book:keyof typeof books; title:string; rows:number}
 type Index = { points:Point[]; tables:Table[] }
 type Coverage = { lines:[string,number,number,Coordinate[]][]; roads:Record<string,[string,string]>; stats:number[][] }
 type Row = [number, Record<string,string|[string,string]>]
+const sitePhotosByRecord: Partial<Record<string, string>> = {
+  F01: 'field-curb-incline', F03: 'field-library-ramp', F04: 'field-library-ramp',
+  F05: 'field-bricks', F06: 'field-boya-ramp', F09: 'field-tile-incline',
+  F10: 'field-redline-incline', F11: 'field-road-incline',
+}
+const kindPriority: Record<Kind, number> = { measured: 0, local: 0, issue: 0, near: 1, pending: 1, camera: 2 }
 
 async function read<T>(file:string, signal:AbortSignal):Promise<T> {
   const response = await fetch(`${dataRoot}/${file}.json`,{signal})
@@ -27,40 +39,71 @@ async function read<T>(file:string, signal:AbortSignal):Promise<T> {
 }
 
 const latLng = ([lon, lat]:Coordinate):L.LatLngTuple => [lat,lon]
+const [west, south, east, north] = streetReviewBounds
+const campusBounds: L.LatLngBoundsExpression = [[south,west],[north,east]]
 
-function ReviewMap({ coverage, mode, points, selected, onSelect, onRoad }: {
+function ReviewMap({ coverage, mode, points, selected, focus, onSelect, onRoad }: {
   coverage:Coverage; mode:0|1; points:Point[]; selected?:Point; onSelect:(point:Point)=>void; onRoad:(id:string,state:number)=>void
+  focus?: StreetReviewFocus
 }) {
   const target = useRef<HTMLDivElement>(null)
   const view = useRef<L.Map|null>(null)
-  const vectors = useRef<L.LayerGroup|null>(null)
+  const roads = useRef<L.LayerGroup|null>(null)
+  const markers = useRef<L.LayerGroup|null>(null)
   const select = useRef({onSelect,onRoad})
   useEffect(()=>{select.current={onSelect,onRoad}},[onSelect,onRoad])
   useEffect(()=>{
-    const map = L.map(target.current!, {maxZoom:20, preferCanvas:true}).fitBounds([[25.011,121.532],[25.022,121.547]])
+    const map = L.map(target.current!, {maxZoom:20}).fitBounds(campusBounds)
     view.current=map
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:20,
       attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map)
-    vectors.current=L.layerGroup().addTo(map)
+    roads.current=L.layerGroup().addTo(map)
+    markers.current=L.layerGroup().addTo(map)
     const observer = new ResizeObserver(()=>map.invalidateSize())
     observer.observe(target.current!)
-    return ()=>{observer.disconnect();map.remove();view.current=null;vectors.current=null}
+    return ()=>{observer.disconnect();map.remove();view.current=null;roads.current=null;markers.current=null}
   },[])
   useEffect(()=>{
-    const layer=vectors.current
+    const map=view.current
+    if (!map) return
+    if (!focus) { map.fitBounds(campusBounds, {animate:false}); return }
+    const coordinates=focus.coordinates.map(latLng)
+    const area=coordinates.length===1
+      ? L.circle(coordinates[0], {radius:streetEvidenceRadiusM, color:'#275177', weight:2, dashArray:'4 4', fillOpacity:.06, interactive:false})
+      : L.polyline(coordinates, {color:'#275177', weight:6, opacity:.55, interactive:false})
+    area.addTo(map).bringToBack()
+    map.fitBounds(area.getBounds().pad(.25),{maxZoom:18,padding:[22,22],animate:false})
+    return ()=>{area.remove()}
+  },[focus])
+  useEffect(()=>{
+    const layer=roads.current
     if (!layer) return
     layer.clearLayers()
+    const paths = new Map<string, { road:string; state:number; lines:L.LatLngTuple[][] }>()
     for (const [road,before,after,coords] of coverage.lines) {
       const state=mode===0?before:after
-      L.polyline(coords.map(latLng),{color:coverageColors[state],weight:3,opacity:.75,
+      const key=`${road}/${state}`
+      const line=coords.map(latLng)
+      const existing=paths.get(key)
+      if (existing) existing.lines.push(line)
+      else paths.set(key,{road,state,lines:[line]})
+    }
+    for (const {road,state,lines} of paths.values()) {
+      L.polyline(lines,{className:'street-coverage-line',color:coverageColors[state],weight:3,opacity:.75,
         dashArray:state===0?'4 5':state===1?'9 4':undefined}).on('click',()=>select.current.onRoad(road,state)).addTo(layer)
     }
+    markers.current?.eachLayer(marker=>{if(marker instanceof L.CircleMarker) marker.bringToFront()})
+  },[coverage,mode])
+  useEffect(()=>{
+    const layer=markers.current
+    if (!layer) return
+    layer.clearLayers()
     for (const point of points) {
       const color=kinds[point.kind][1]
       L.circleMarker(latLng(point.coordinate),{radius:5,color:'#fff',weight:1.5,fillColor:color,fillOpacity:1})
         .on('click',()=>select.current.onSelect(point)).addTo(layer)
     }
-  },[coverage,mode,points])
+  },[points])
   useEffect(()=>{
     const map=view.current
     if (!map || !selected) return
@@ -116,13 +159,17 @@ function Records({tables, initialTable, initialRow}: {tables:Table[]; initialTab
   </section>
 }
 
-export default function StreetReviewDialog({onClose}:{onClose:()=>void}) {
+export default function StreetReviewDialog({focus: initialFocus,onClose,onField,onReport}:{
+  focus?:StreetReviewFocus; onClose:()=>void; onField?:(id:string)=>void; onReport?:(coordinate:Coordinate)=>void
+}) {
   const dialog=useRef<HTMLDialogElement>(null)
+  const detailTitle=useRef<HTMLHeadingElement>(null)
   const [data,setData]=useState<{index:Index;coverage:Coverage}>()
   const [error,setError]=useState(false)
   const [attempt,setAttempt]=useState(0)
   const [tab,setTab]=useState<'map'|'tables'>('map')
-  const [kind,setKind]=useState<Kind>('issue')
+  const [focus,setFocus]=useState(initialFocus)
+  const [kind,setKind]=useState<KindFilter>(initialFocus?'all':'issue')
   const [mode,setMode]=useState<0|1>(1)
   const [query,setQuery]=useState('')
   const [limit,setLimit]=useState(24)
@@ -138,15 +185,41 @@ export default function StreetReviewDialog({onClose}:{onClose:()=>void}) {
       .catch(()=>{if(!controller.signal.aborted)setError(true)})
     return ()=>controller.abort()
   },[attempt])
-  const points=useMemo(()=>{
+  const scopedPoints=useMemo(()=>{
+    const points=data?.index.points??[]
+    if (road) return roadEvidence(points,road.id).map(point=>({point,distanceM:null}))
+    if (!focus) return points.map(point=>({point,distanceM:null}))
+    return points.map(point=>({point,distanceM:streetEvidenceDistance(point.coordinate,focus)}))
+      .filter(({distanceM})=>distanceM<=streetEvidenceRadiusM)
+      .sort((a,b)=>kindPriority[a.point.kind]-kindPriority[b.point.kind]||a.distanceM-b.distanceM)
+  },[data,focus,road])
+  const counts=useMemo(()=>{
+    const values: Partial<Record<Kind,number>> = {}
+    for (const {point} of scopedPoints) values[point.kind]=(values[point.kind]??0)+1
+    return values
+  },[scopedPoints])
+  const matches=useMemo(()=>{
     const term=query.trim().toLocaleLowerCase()
-    return data?.index.points.filter(point=>point.kind===kind&&(!term||[point.id,point.name,point.roads,point.reference]
-      .some(value=>value?.toLocaleLowerCase().includes(term))))??[]
-  },[data,kind,query])
+    return scopedPoints.filter(({point})=>(kind==='all'||point.kind===kind)&&(!term||[point.id,point.name,point.roads,point.reference,point.status]
+      .some(value=>value?.toLocaleLowerCase().includes(term))))
+  },[scopedPoints,kind,query])
+  const points=useMemo(()=>matches.map(({point})=>point),[matches])
   const stats=data?.coverage.stats[mode]
   const pct=stats ? (100*stats[2]/stats.reduce((a,b)=>a+b,0)).toFixed(1) : ''
-  const choose=(point:Point)=>{setSelected(point);setRoad(undefined)}
-  return <dialog ref={dialog} className="street-review" aria-labelledby="street-review-title" onCancel={event=>{event.preventDefault();onClose()}}>
+  const choose=(point:Point)=>{
+    setSelected(point)
+    requestAnimationFrame(()=>{
+      detailTitle.current?.focus({preventScroll:true})
+      detailTitle.current?.scrollIntoView({block:'nearest'})
+    })
+  }
+  const resetScope=()=>{setFocus(undefined);setRoad(undefined);setSelected(undefined);setKind('issue');setQuery('');setLimit(24)}
+  const fieldId=selected?.kind==='measured' && selected.reference ? sitePhotosByRecord[selected.reference] : undefined
+  const field=fieldId ? fieldObservation(fieldId) : undefined
+  const status=selected?.status?.replace(/^(?:超過|等於|低於) 4°｜/, '')
+  const showReport=selected && onReport && selected.kind!=='camera' && selected.position!=='相機位置' &&
+    inRoutingBounds(selected.coordinate,pilotRoutingBounds)
+  return <dialog ref={dialog} className="street-review" data-context={!!focus} aria-labelledby="street-review-title" onCancel={event=>{event.preventDefault();onClose()}}>
     <header className="street-review-head"><div><h1 id="street-review-title">臺大校園街景</h1>
       <p>街景是拍攝當時的參考。點位只代表畫面觀察或單點量測，整段路的通行條件仍需確認。</p></div>
       <button type="button" className="icon-button" aria-label="關閉校園街景" onClick={onClose}><X aria-hidden="true" size={22}/></button>
@@ -160,33 +233,49 @@ export default function StreetReviewDialog({onClose}:{onClose:()=>void}) {
       : tab==='tables' ? <Records tables={data.index.tables} initialTable={selectedRow?.table} initialRow={selectedRow?.row}/>
       : <div className="street-review-layout">
         <section className="street-review-map-section" aria-label="道路近照覆蓋">
-          <div className="street-review-map-tools"><label>覆蓋版本 <select value={mode} onChange={event=>{setMode(event.target.value==='0'?0:1);setRoad(undefined)}}><option value="1">補照後</option><option value="0">補照前</option></select></label>
-            <strong>約 {pct}% 的樣本道路長度兩端有近照</strong></div>
-          <ReviewMap coverage={data.coverage} mode={mode} points={points} selected={selected} onSelect={choose}
-            onRoad={(id,state)=>{setRoad({id,state});setSelected(undefined)}} />
+          {!focus&&<div className="street-review-map-tools"><label>覆蓋版本 <select value={mode} onChange={event=>{
+            setMode(event.target.value==='0'?0:1)
+            if(road){setRoad(undefined);setSelected(undefined);setKind('issue')}
+          }}><option value="1">補照後</option><option value="0">補照前</option></select></label>
+            <strong>約 {pct}% 的樣本道路長度兩端有近照</strong></div>}
+          <ReviewMap coverage={data.coverage} mode={mode} points={points} selected={selected} focus={focus} onSelect={choose}
+            onRoad={(id,state)=>{setRoad({id,state});setSelected(undefined);setQuery('');setKind('all');setLimit(24)}} />
           <ul className="street-review-legend" aria-label="覆蓋圖例">{coverageLabels.map((label,i)=><li key={label}>
             <span style={{borderTopColor:coverageColors[i],borderTopStyle:i===2?'solid':'dashed'}} aria-hidden="true"/>{label}</li>)}</ul>
         </section>
         <section className="street-review-panel" aria-label="街景點位查詢">
-          <div className="street-review-inputs"><label>點位類型<select value={kind} onChange={event=>{setKind(event.target.value as Kind);setSelected(undefined);setRoad(undefined);setLimit(24)}}>
-            {Object.entries(kinds).map(([value,[label]])=><option key={value} value={value}>{label}</option>)}
+          {(road||focus)&&<div className="street-review-scope">
+            <h2>{road ? data.coverage.roads[road.id]?.[0]||'未命名道路' : focus?.name}</h2>
+            <p>{road ? [`路段 ${road.id}`,coverageLabels[road.state],data.coverage.roads[road.id]?.[1]].filter(Boolean).join(' · ')
+              : `${focus?.coordinates.length===1?'地點':'路段'}周圍 ${streetEvidenceRadiusM} 公尺內`}</p>
+            <button type="button" className="button plain" onClick={resetScope}>查看全校街景</button>
+          </div>}
+          <div className="street-review-inputs"><label>點位類型<select value={kind} onChange={event=>{setKind(event.target.value as KindFilter);setSelected(undefined);setLimit(24)}}>
+            <option value="all">所有類型（{scopedPoints.length.toLocaleString()}）</option>
+            {Object.entries(kinds).map(([value,[label]])=><option key={value} value={value}>{label}（{(counts[value as Kind]??0).toLocaleString()}）</option>)}
           </select></label><label>搜尋點位<input placeholder="例如 N0123 或 水杉道" value={query}
-            onChange={event=>{setQuery(event.target.value);setSelected(undefined);setRoad(undefined);setLimit(24)}} /></label></div>
-          {road&&<div className="street-review-detail"><h2>{data.coverage.roads[road.id]?.[0]||'未命名道路'}</h2>
-            <p>路段 {road.id} · {coverageLabels[road.state]}{data.coverage.roads[road.id]?.[1]&&` · ${data.coverage.roads[road.id][1]}`}</p></div>}
-          {selected&&<div className="street-review-detail" aria-live="polite"><h2>{selected.name||selected.id}</h2>
+            onChange={event=>{setQuery(event.target.value);setSelected(undefined);setLimit(24)}} /></label></div>
+          {selected&&<div className="street-review-detail"><h2 tabIndex={-1} ref={detailTitle}>{selected.name||selected.id}</h2>
             <p>{[kinds[selected.kind][0],selected.position,selected.date,selected.platform].filter(Boolean).join(' · ')}</p>
-            {selected.status&&<p><strong>{selected.status}</strong></p>}
-            {selected.note&&<p>{selected.note}</p>}
+            {status&&<p><strong>{status}</strong></p>}
+            {field ? <>
+              <p>{field.note}</p>
+              <FieldSlopeReading point={field} />
+              <details><summary>這筆工作表的紀錄</summary><p>{selected.note}</p></details>
+            </> : selected.note&&<p>{selected.note}</p>}
             {selected.check&&<p>{selected.check}</p>}
             <p>{[selected.id,selected.roads,selected.reference].filter(Boolean).join(' · ')}</p>
             <div className="street-review-links">{selected.links.map((url,i)=><a className="button secondary" key={url} href={url} target="_blank" rel="noreferrer">
               {url.includes('mapillary.com')?'開啟 Mapillary':url.includes('google')||url.includes('goo.gl')?'開啟 Google 街景':`查看影像來源 ${i+1}`}<ExternalLink size={15} aria-hidden="true"/></a>)}
+            {field && onField && <button type="button" className="button secondary" onClick={()=>onField(field.id)}><Camera size={16} aria-hidden="true"/>查看現場照片與量測</button>}
+            {showReport && <button type="button" className="button secondary" onClick={()=>onReport(selected.coordinate)}><MessageSquare size={16} aria-hidden="true"/>回報附近路況</button>}
             <button className="button secondary" onClick={()=>{setSelectedRow(selected);setTab('tables')}}>對照原表</button></div>
           </div>}
           <p role="status">{points.length.toLocaleString()} 筆點位</p>
-          <ul className="street-review-points">{points.slice(0,limit).map(point=><li key={point.id}>
-            <button aria-pressed={selected?.id===point.id} onClick={()=>choose(point)}><strong>{point.name||point.id}</strong><span>{point.id}{point.position&&` · ${point.position}`}</span></button>
+          {!points.length&&<p>{query||kind!=='all'?'可換個關鍵字或選擇所有類型。':road?'工作表沒有這段道路的關聯點。':'這個範圍內暫無街景紀錄。'}</p>}
+          <ul className="street-review-points">{matches.slice(0,limit).map(({point,distanceM})=><li key={point.id}>
+            <button aria-pressed={selected?.id===point.id} onClick={()=>choose(point)}><strong>{point.name||point.id}</strong>
+              <span>{[kinds[point.kind][0],point.id,point.position,distanceM===null?null:`約 ${Math.round(distanceM)} 公尺`].filter(Boolean).join(' · ')}</span></button>
           </li>)}</ul>
           {points.length>limit&&<button className="button secondary" onClick={()=>setLimit(limit+24)}>顯示更多點位</button>}
         </section>

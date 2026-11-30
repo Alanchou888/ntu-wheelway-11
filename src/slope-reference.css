@@ -1,0 +1,27 @@
+.slope-reading, .slope-tag-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+}
+.slope-tag {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  font-size: .78rem;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.slope-tag-low { background: #eff6ff; color: #204c84; }
+.slope-tag-mid { background: #fff6e7; color: #754b11; }
+.slope-tag-high { background: #fff0eb; color: #89372a; }
+.slope-point-reference { display: grid; gap: 4px; margin-top: 6px; }
+.slope-point-reference small { font-size: .78rem; color: #435364; }
+.slope-guide { margin: 7px 0 10px; color: #334658; font-size: .85rem; }
+.slope-guide > summary { display: list-item; align-content: center; min-height: 44px; color: #244d7c; cursor: pointer; }
+.slope-guide ul { list-style: none; margin: 0; padding: 0; }
+.slope-guide li { display: grid; gap: 2px; margin-bottom: 7px; }
+.slope-guide p { margin: 8px 0; }
+.slope-sources a { display: inline-flex; align-items: center; min-height: 44px; }

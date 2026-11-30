@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { NavigationState, Route, RouteLimits } from './types'
 import type { Favorite } from './product'
 import { fromHash } from './routes'
+import { SlopeGuide } from './SlopeReference'
 
 export function LimitControls({ limits, onChange, onSave, feedback }: { limits: RouteLimits; onChange: (v: RouteLimits) => void; onSave: () => void; feedback: string }) {
   const [error, setError] = useState('')
@@ -56,12 +57,13 @@ export function HelpPage({ onDemo, onPlan, onSources }: { onDemo: () => void; on
         <li><strong>自己選起終點</strong><p>搜尋地點或在校園地圖上選兩點，查看沿公開道路和步道算出的路線。</p></li>
         <li><strong>打開示範路線</strong><p>去程從總圖前廣場到博雅西側，回程由博雅西側回到總圖。</p></li>
         <li><strong>查看沿途注意</strong><p>從路線或地圖點開坡道、路面和狹窄處，看試走觀察、照片與量測。</p></li>
-        <li><strong>查找附近設施</strong><p>可搜尋地點，或從「更多設施」查飲水、廁所等資訊。</p></li>
+        <li><strong>查找附近設施</strong><p>地圖上方可快速找坡道、廁所和電梯。從地點或路段卡可查看附近街景。</p></li>
       </ol>
       <div className="route-secondary-actions">
         <button className="button primary" onClick={onPlan}>規劃新路線<ArrowRight size={17} aria-hidden="true" /></button>
         <button className="button secondary" onClick={onDemo}>看示範路線</button>
       </div>
+      <SlopeGuide />
       <details className="mvp-help-details">
         <summary>資料說明</summary>
         <p>第 11 組實際走過去程與回程。圖上距離是估算，博雅館內轉折尚未測繪。實勘卡的寬度與手機角度是單點讀值，整段通行資料請從路段查看。</p>
