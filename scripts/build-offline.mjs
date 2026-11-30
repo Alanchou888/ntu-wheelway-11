@@ -19,6 +19,8 @@ export async function offlineEntries(directory) {
       if (item.name.startsWith('.')) continue
       const full = join(path, item.name)
       const local = relative(root, full).split(sep).join('/')
+      // The street review workbook archive is loaded on demand.
+      if (local === 'data/street-review') continue
       if (item.isDirectory()) {
         // Only controlled, local files. Tile caches and deployment metadata are excluded.
         if (['assets', 'data', 'templates', 'icons'].includes(local.split('/')[0])) await visit(full)

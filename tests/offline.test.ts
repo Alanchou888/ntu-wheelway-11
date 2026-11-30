@@ -70,11 +70,14 @@ describe('production offline shell', () => {
   it('uses the real hashed build files and excludes metadata, source maps and tile directories', async () => {
     const directory = await fixture()
     try {
+      await mkdir(join(directory,'data','street-review'))
+      await writeFile(join(directory,'data','street-review','index.json'),'{}')
       const { entries } = await offlineEntries(directory)
       const paths = entries.map((entry: { url: string }) => entry.url)
       expect(paths).toContain('/assets/app-hash123.js')
       expect(paths).toContain('/data/campus.json')
       expect(paths).toContain('/')
+      expect(paths).not.toContain('/data/street-review/index.json')
       expect(paths.some((path: string) => /\.openai|\.map$|tiles|https?:/.test(path))).toBe(false)
       const asset = entries.find((entry: { url: string }) => entry.url === '/assets/app-hash123.js')
       expect(asset.revision).toBe(createHash('sha256').update('window.app = true').digest('hex'))
