@@ -249,7 +249,7 @@ function selectCandidates(graphData: ReturnType<typeof makeGraph>, preference: P
 
 const surfaceLabels: Record<string, string> = {
   asphalt: '柏油', paved: '鋪面', concrete: '混凝土', 'concrete:plates': '混凝土板',
-  paving_stones: '地磚', sett: '石塊鋪面', cobblestone: '卵石鋪面', gravel: '碎石',
+  paving_stones: '地磚', sett: '石塊鋪面', cobblestone: '卵石鋪面', unhewn_cobblestone: '天然石塊鋪面', gravel: '碎石',
   fine_gravel: '細碎石', compacted: '夯實路面', grass_paver: '植草磚', unpaved: '未鋪面',
   ground: '土面', dirt: '土路', grass: '草地', wood: '木板', sand: '沙地', metal: '金屬',
 }

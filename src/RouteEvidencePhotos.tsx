@@ -10,6 +10,11 @@ interface Props {
   onField: (id: string) => void
 }
 
+// Describe only the visible area in a reviewed frame, not the entire road.
+const reviewedPavement: Partial<Record<string, string>> = {
+  '808889543377540': '畫面中的車道看起來是柏油鋪面。',
+}
+
 export default function RouteEvidencePhotos({ coordinates, places, onField }: Props) {
   const [index, setIndex] = useState<StreetReviewIndex>()
   const [failed, setFailed] = useState(false)
@@ -48,6 +53,7 @@ export default function RouteEvidencePhotos({ coordinates, places, onField }: Pr
     <h3>路線附近照片</h3>
     {street ? <div className="planner-photo-card" key={street.key}>
       <p><strong>Mapillary 街景</strong> · 取景點{distanceLabel(street.distanceM)}{street.point.date && ` · ${street.point.date}`}</p>
+      {reviewedPavement[street.key] && <p><strong>街景判讀</strong> · {reviewedPavement[street.key]}</p>}
       <iframe src={`https://www.mapillary.com/embed?image_key=${street.key}&style=photo`}
         title="路線附近的 Mapillary 街景" loading="lazy" referrerPolicy="strict-origin" />
       <a href={street.link} target="_blank" rel="noreferrer">開啟 Mapillary 原圖</a>

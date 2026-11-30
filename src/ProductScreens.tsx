@@ -68,6 +68,7 @@ export function HelpPage({ onDemo, onPlan, onSources }: { onDemo: () => void; on
         <summary>資料說明</summary>
         <p>第 11 組實際走過去程與回程。圖上距離是估算，博雅館內轉折尚未測繪。實勘卡的寬度與手機角度是單點讀值，整段通行資料請從路段查看。</p>
         <p>標為「展示」的路況與館舍數字是模擬資料。實際通行請參考現場狀況、近期回報與照片的拍攝日期。</p>
+        <p>「街景判讀」描述照片裡看得到的局部鋪面。「圖資標記」列出路線上已有標記的路段。</p>
         <p>新路線依 OpenStreetMap 規劃，會避開已標記的階梯和封閉。圖資標記和單點量測各有涵蓋範圍。</p>
         {onSources && <button className="button secondary" onClick={onSources}>查看地圖來源</button>}
       </details>

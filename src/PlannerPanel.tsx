@@ -19,7 +19,7 @@ import { GradeReading } from './SlopeReference'
 import { travelRoles } from './slope-reference'
 import type { TravelRole } from './slope-reference'
 import { inStreetReviewArea } from './street-evidence'
-import { legShowcase, routeShowcase } from './route-showcase'
+import { legShowcase, routePavement, routeShowcase } from './route-showcase'
 import RouteEvidencePhotos from './RouteEvidencePhotos'
 import './planner.css'
 
@@ -183,6 +183,7 @@ export default function PlannerPanel(props: Props) {
   const legIndex = activeLeg && selected ? selected.legs.indexOf(activeLeg) : -1
   const requests = useMemo(() => selected ? routeMeasurementRequests(selected.legs) : [], [selected])
   const showcase = useMemo(() => selected ? routeShowcase(selected) : undefined, [selected])
+  const pavement = useMemo(() => selected ? routePavement(selected) : undefined, [selected])
   const inCampus = selected?.coordinates.every(inStreetReviewArea)
   const hasCampusStreetReview = selected?.coordinates.some(inStreetReviewArea)
   const bounds = network?.bounds ?? pilotRoutingBounds
@@ -234,6 +235,14 @@ export default function PlannerPanel(props: Props) {
             <dd>{selected.markedWidthMin !== null ? `${selected.markedWidthMin} m` : showcase?.width !== undefined
               ? <ShowcaseReading>{showcase.width} 公分</ShowcaseReading> : '未知'}</dd>
           </div> : null}
+          {pavement && (pavement.materials || pavement.exampleMaterials) && <div>
+            <dt>{pavement.materials ? '圖資標記材質' : '路面材質'}</dt>
+            <dd>{pavement.materials || <ShowcaseReading>{pavement.exampleMaterials}</ShowcaseReading>}</dd>
+          </div>}
+          {pavement && (pavement.condition || pavement.exampleCondition) && <div>
+            <dt>{pavement.condition ? '圖資標記路況' : '路面狀況'}</dt>
+            <dd>{pavement.condition || <ShowcaseReading>{pavement.exampleCondition}</ShowcaseReading>}</dd>
+          </div>}
         </dl>
         <div className="planner-route-notes">
           {selected.teamM > 0 && <p>約 {formatDistance(selected.teamM)} 與團隊試走線重疊。</p>}

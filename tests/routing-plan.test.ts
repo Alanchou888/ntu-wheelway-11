@@ -11,6 +11,7 @@ import type { RoadWay, RoutingNetwork } from '../src/routing-network'
 import { planRoutes } from '../src/routing-plan'
 import type { PlannedLeg } from '../src/routing-plan'
 import { routeMeasurementRequests } from '../src/route-measurement-requests'
+import { legShowcase, routePavement } from '../src/route-showcase'
 import type { Coordinate } from '../src/types'
 import { buildWalkedRoutes } from '../src/walked-routes'
 
@@ -61,6 +62,22 @@ function report(patch: Partial<CommunityReport> = {}): CommunityReport {
 }
 
 describe('outdoor routing', () => {
+  it('summarizes campus pavement without promoting examples to network tags', () => {
+    const demo = planRoutes(network([road(2, [0, 2])]), a, b, 'comfort')
+    if (demo.status !== 'ok') throw new Error(demo.status)
+    expect(routePavement(demo.routes[0])).toEqual({
+      materials: '', condition: '', exampleMaterials: '地磚', exampleCondition: '有鋪面接縫',
+    })
+    expect(demo.routes[0].legs[0].way.surface).toBeNull()
+    expect(demo.routes[0].roughM).toBe(0)
+    const tagged = planRoutes(network([road(2, [0, 2], { surface: 'ground' })]), a, b, 'comfort')
+    if (tagged.status !== 'ok') throw new Error(tagged.status)
+    expect(routePavement(tagged.routes[0])).toMatchObject({
+      materials: '土面', condition: expect.stringContaining('未鋪面'), exampleMaterials: '', exampleCondition: '',
+    })
+    expect(legShowcase(tagged.routes[0].legs[0])?.smoothness).toBeUndefined()
+  })
+
   it('prioritizes a ramp and a reported pinch point, and skips an already measured location', () => {
     const leg = (way: RoadWay, distanceM: number, reports: CommunityReport[] = []): PlannedLeg => ({
       id: String(way.osmId), name: '步道', way, coordinates: [a, b], distanceM,
