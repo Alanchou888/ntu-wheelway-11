@@ -89,18 +89,22 @@ function RouteCards({ routes, selected, onChoose }: {
   routes: PlannedRoute[]; selected: PlannedRoute; onChoose: (id: string) => void
 }) {
   return <ul className="planner-candidates" aria-label="候選路線">
-    {routes.map((route, index) => <li key={route.id}>
-      <button type="button" aria-pressed={route.id === selected.id} onClick={() => onChoose(route.id)}>
-        <span className="planner-candidate-title">
-          <strong><span className={`legend-line ${route.id === selected.id ? 'planned' : 'alt'}`} aria-hidden="true" />路線 {index + 1}</strong>
-          {route.id === selected.id && <span className="planner-selected-label" aria-hidden="true">顯示中</span>}
-        </span>
-        <span className="planner-candidate-metrics"><strong>{formatDistance(route.distanceM)}</strong><span>約 {route.estimateMinutes} 分鐘</span></span>
-        <small>{route.missingM > 0 ? `約 ${formatDistance(route.missingM)} 缺部分通行資料` : '有路面、坡度和路寬標記'}
-          {route.roughM >= 1 && ` · 約 ${formatDistance(route.roughM)} 有粗糙鋪面或不平標記`}
-          {route.reports.length > 0 && ` · ${route.reports.length} 則近期回報`}</small>
-      </button>
-    </li>)}
+    {routes.map((route, index) => {
+      const notes = [
+        route.roughM >= 1 && `約 ${formatDistance(route.roughM)} 有不平路面標記`,
+        route.reports.length > 0 && `${route.reports.length} 則近期回報`,
+      ].filter(Boolean)
+      return <li key={route.id}>
+        <button type="button" aria-pressed={route.id === selected.id} onClick={() => onChoose(route.id)}>
+          <span className="planner-candidate-title">
+            <strong><span className={`legend-line ${route.id === selected.id ? 'planned' : 'alt'}`} aria-hidden="true" />路線 {index + 1}</strong>
+            {route.id === selected.id && <span className="planner-selected-label" aria-hidden="true">顯示中</span>}
+          </span>
+          <span className="planner-candidate-metrics"><strong>{formatDistance(route.distanceM)}</strong><span>約 {route.estimateMinutes} 分鐘</span></span>
+          {notes.length > 0 && <small>{notes.join(' · ')}</small>}
+        </button>
+      </li>
+    })}
   </ul>
 }
 
@@ -113,8 +117,8 @@ function EvidenceLinks({ ids, onField }: { ids: string[]; onField: (id: string) 
   </li>)}</ul> : null
 }
 
-function ShowcaseReading({ children }: { children?: ReactNode }) {
-  return children ? <small className="planner-showcase-reading"><span>展示</span> {children}</small> : null
+function ShowcaseReading({ children }: { children: ReactNode }) {
+  return <span className="planner-showcase-reading"><span title="模擬值，請以現場為準">展示</span> {children}</span>
 }
 
 function LegDetails({ leg, onReport, onReportLeg, onStreetReview }: {
@@ -123,15 +127,21 @@ function LegDetails({ leg, onReport, onReportLeg, onStreetReview }: {
 }) {
   const { way } = leg
   const example = legShowcase(leg)
+  const inCampus = leg.coordinates.every(inStreetReviewArea)
+  const readings = [
+    { label: '坡度', actual: way.inclinePercent !== null && <GradeReading grade={way.inclinePercent} />, example: example?.slope !== undefined && `${example.slope}%` },
+    { label: '路寬', actual: way.widthM !== null && `${way.widthM} m`, example: example?.width !== undefined && `${example.width} 公分` },
+    { label: '路面', actual: way.surface !== null && surfaceLabel(way.surface), example: example?.surface },
+    { label: '平整度', actual: way.smoothness !== null && smoothnessLabel(way.smoothness), example: example?.smoothness },
+  ].filter(reading => reading.actual || reading.example || !inCampus)
   return <div className="planner-leg" id="planner-leg-details">
     <div className="planner-leg-title"><strong>{leg.name}</strong><span>{formatDistance(leg.distanceM)}</span></div>
     {leg.teamSegmentNames.length > 0 && <p className="planner-team-note">此段在圖上與團隊試走線重疊，可對照試走紀錄。</p>}
-    <dl>
-      <div><dt>圖資坡度</dt><dd><GradeReading grade={way.inclinePercent} /><ShowcaseReading>{example?.slope && `${example.slope}%`}</ShowcaseReading></dd></div>
-      <div><dt>路寬標記</dt><dd>{way.widthM === null ? '未知' : `${way.widthM} m`}<ShowcaseReading>{example?.width && `${example.width} 公分`}</ShowcaseReading></dd></div>
-      <div><dt>路面</dt><dd>{surfaceLabel(way.surface)}<ShowcaseReading>{example?.surface}</ShowcaseReading></dd></div>
-      <div><dt>平整度</dt><dd>{smoothnessLabel(way.smoothness)}<ShowcaseReading>{example?.smoothness}</ShowcaseReading></dd></div>
-    </dl>
+    {readings.length > 0 && <dl>
+      {readings.map(({ label, actual, example }) => <div key={label}>
+        <dt>{label}</dt><dd>{actual || (example ? <ShowcaseReading>{example}</ShowcaseReading> : '未知')}</dd>
+      </div>)}
+    </dl>}
     {(way.ramp || way.crossing) && <p>公開圖資標記為{way.ramp ? '坡道' : '行穿線'}。</p>}
     {way.wheelchair === 'limited' && <p>公開圖資標記為輪椅通行受限。</p>}
     {leg.reports.length > 0 && <ul className="planner-reports">{leg.reports.map(report =>
@@ -168,6 +178,7 @@ export default function PlannerPanel(props: Props) {
   const legIndex = activeLeg && selected ? selected.legs.indexOf(activeLeg) : -1
   const requests = useMemo(() => selected ? routeMeasurementRequests(selected.legs) : [], [selected])
   const showcase = useMemo(() => selected ? routeShowcase(selected) : undefined, [selected])
+  const inCampus = selected?.coordinates.every(inStreetReviewArea)
   const hasCampusStreetReview = selected?.coordinates.some(inStreetReviewArea)
   const bounds = network?.bounds ?? pilotRoutingBounds
   const places = useMemo(() => props.places.filter(place => canPlanToPlace(place) && inRoutingBounds(place.coordinate,bounds)), [props.places,bounds])
@@ -194,8 +205,7 @@ export default function PlannerPanel(props: Props) {
       ? <p className="planner-message">選好起終點後，地圖會自動算出路線。</p>
       : result.status !== 'ok' ? <p className="planner-message" role="alert">{failures[result.status]}</p> : selected && <>
         <h2>規劃結果</h2>
-        <p className="planner-source-note">公開路網 · 團隊尚未查核全程</p>
-        {result.access.some(access => access.offsetM >= 2) && <p className="planner-source-note">距離從地圖上的路網接入點起算。</p>}
+        {!inCampus && <p className="planner-source-note">公開路網 · 團隊尚未查核全程</p>}
         <RouteCards routes={result.routes} selected={selected} onChoose={props.onCandidate} />
         <h2>沿途路況</h2>
         {selected.reports.length>0 && <ul className="planner-reports" aria-label="沿途近期路況">
@@ -204,14 +214,19 @@ export default function PlannerPanel(props: Props) {
           </button></li>)}
         </ul>}
         <dl className="planner-route-metrics">
-          <div><dt>圖資已標最大坡度</dt><dd><GradeReading grade={selected.markedSlopeMax} /><ShowcaseReading>{showcase?.slope && `${showcase.slope}%`}</ShowcaseReading></dd></div>
-          <div><dt>已標最窄路寬</dt><dd>{selected.markedWidthMin === null ? '未知' : `${selected.markedWidthMin} m`}<ShowcaseReading>{showcase?.width && `${showcase.width} 公分`}</ShowcaseReading></dd></div>
+          {selected.markedSlopeMax !== null || showcase?.slope !== undefined || !inCampus ? <div>
+            <dt>{selected.markedSlopeMax === null && showcase?.slope !== undefined ? '最大坡度' : '圖資標記最大坡度'}</dt>
+            <dd>{selected.markedSlopeMax === null && showcase?.slope !== undefined
+              ? <ShowcaseReading>{showcase.slope}%</ShowcaseReading> : <GradeReading grade={selected.markedSlopeMax} />}</dd>
+          </div> : null}
+          {selected.markedWidthMin !== null || showcase?.width !== undefined || !inCampus ? <div>
+            <dt>{selected.markedWidthMin === null && showcase?.width !== undefined ? '最窄路寬' : '圖資標記最窄路寬'}</dt>
+            <dd>{selected.markedWidthMin !== null ? `${selected.markedWidthMin} m` : showcase?.width !== undefined
+              ? <ShowcaseReading>{showcase.width} 公分</ShowcaseReading> : '未知'}</dd>
+          </div> : null}
         </dl>
         {selected.markedSlopeMax !== null && <SlopeGuide />}
         <div className="planner-route-notes">
-          {(showcase?.slope || showcase?.width) && <p>「展示」是缺資料路段的模擬值，請勿用來判斷通行。</p>}
-          {selected.markedSlopeMax !== null && selected.legs.some(leg => leg.way.inclinePercent === null) && <p>部分路段缺坡度，最大值只涵蓋有標記的路段。</p>}
-          {plan.preference === 'gentle' && result.routes.every(route => route.markedSlopeMax === null) && <p>這些路線都缺坡度資料，無法判斷哪條較平緩。</p>}
           {selected.teamM > 0 && <p>約 {formatDistance(selected.teamM)} 與團隊試走線重疊。</p>}
           {props.reportsNote && <p>{props.reportsNote}</p>}
         </div>
@@ -255,7 +270,7 @@ export default function PlannerPanel(props: Props) {
             {result.access.some(access => access.offsetM >= 2) && <p>
               {result.access.map((access, i) => access.offsetM >= 2 ? `${i ? 'B' : 'A'} 接入點距選點 ${formatDistance(access.offsetM)}` : null).filter(Boolean).join('，')}。
             </p>}
-            <p>按 {estimateSpeedKmh} km/h 估算時間。路線排除圖資已標示的階梯與封閉。</p>
+            <p>距離從圖上的路網接入點起算。時間以 {estimateSpeedKmh} km/h 估算。路線排除圖資已標示的階梯與封閉。</p>
           </div>
         </details>
       </>}

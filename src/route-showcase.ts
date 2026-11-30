@@ -15,6 +15,7 @@ export function legShowcase(leg: PlannedLeg) {
 }
 
 export function routeShowcase(route: PlannedRoute) {
+  if (!route.coordinates.every(inStreetReviewArea)) return undefined
   const examples = route.legs.flatMap(leg => legShowcase(leg) ?? [])
   const slopes = examples.flatMap(item => item.slope ?? [])
   const widths = examples.flatMap(item => item.width ?? [])

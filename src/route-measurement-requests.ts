@@ -37,14 +37,14 @@ export function routeMeasurementRequests(legs: PlannedLeg[]) {
       !fields?.has('slopePercent')
     if (!needsWidth && !needsSlope) return []
 
-    if (needsSlope) return [{ leg, field: 'slopePercent' as const, reason: '坡道缺坡度資料', priority: 0 }]
+    if (needsSlope) return [{ leg, field: 'slopePercent' as const, reason: '量一下坡道有多斜', priority: 0 }]
     if (leg.way.wheelchair === 'limited' || leg.reports.some(report => report.category === 'narrow' || report.category === 'parking')) {
-      return [{ leg, field: 'widthCm' as const, reason: '有通行限制或占道回報，這一處仍缺淨寬', priority: 1 }]
+      return [{ leg, field: 'widthCm' as const, reason: '有通行限制或占道回報', priority: 1 }]
     }
     if (leg.way.ramp || leg.way.crossing) {
-      return [{ leg, field: 'widthCm' as const, reason: '坡道或路口缺淨寬資料', priority: 2 }]
+      return [{ leg, field: 'widthCm' as const, reason: '量一下坡道或路口可通行的寬度', priority: 2 }]
     }
-    return [{ leg, field: 'widthCm' as const, reason: '這一處缺淨寬資料', priority: 3 }]
+    return [{ leg, field: 'widthCm' as const, reason: '量一下這段步道可通行的寬度', priority: 3 }]
   })
   requests.sort((a, b) => a.priority - b.priority || b.leg.distanceM - a.leg.distanceM)
   const seen = new Set<number>()
