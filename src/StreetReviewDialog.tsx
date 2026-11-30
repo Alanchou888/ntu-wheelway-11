@@ -4,32 +4,24 @@ import { Camera, ExternalLink, MessageSquare, X } from 'lucide-react'
 import { fieldObservation } from './field-observations'
 import { inRoutingBounds, pilotRoutingBounds } from './routing-network'
 import { FieldSlopeReading } from './SlopeReference'
-import { roadEvidence, streetEvidenceDistance, streetEvidenceRadiusM, streetReviewBounds } from './street-evidence'
-import type { StreetReviewFocus } from './street-evidence'
+import { mapillaryKey, roadEvidence, streetEvidenceDistance, streetEvidenceRadiusM, streetReviewBounds, streetReviewBooks as books, streetReviewDataRoot as dataRoot } from './street-evidence'
+import type { StreetReviewFocus, StreetReviewIndex as Index, StreetReviewPoint as Point } from './street-evidence'
 import type { Coordinate } from './types'
 import type { ContributionTask } from './Community'
 import type { CommunityReport } from './community-model'
 import PhotoGallery from './PhotoGallery'
 import WorkbookImages from './WorkbookImages'
 
-const dataRoot = '/data/street-review'
 const kinds = {
   issue: ['街景可見問題', '#a0452b'], local: ['局部障礙與旁通', '#8a3d66'], pending: ['優先補照', '#805312'],
   near: ['有近照，待量測', '#185985'], camera: ['照片取景位置', '#5e4e8e'],
   measured: ['現地紀錄', '#17685e'],
 } as const
-const books = { photos: '完整街景照片總表', issues: '街景問題判讀', survey: '待現勘與量測清單', coverage: '覆蓋圖資料' }
 const coverageLabels = ['缺近照支持', '僅一端有近照', '兩端有近照']
 const coverageColors = ['#667785', '#ab701b', '#0b7c6b']
 function StreetImage({ links }: { links: string[] }) {
   const [opened,setOpened]=useState(false)
-  const imageKey=links.flatMap(link=>{
-    try {
-      const url=new URL(link)
-      const key=url.searchParams.get('pKey')
-      return url.protocol==='https:' && ['www.mapillary.com','mapillary.com'].includes(url.hostname) && key && /^\d{5,30}$/.test(key) ? [key] : []
-    } catch { return [] }
-  })[0]
+  const imageKey=links.map(mapillaryKey).find(Boolean)
   if (!imageKey) return null
   return <div className="street-review-image">
     {!opened ? <button type="button" className="button secondary" onClick={()=>setOpened(true)}><Camera size={16} aria-hidden="true" />站內預覽 Mapillary</button>
@@ -39,10 +31,7 @@ function StreetImage({ links }: { links: string[] }) {
 }
 type Kind = keyof typeof kinds
 type KindFilter = Kind | 'all'
-type Point = { id:string; kind:Kind; name:string; coordinate:Coordinate; status?:string; note?:string; check?:string
-  date?:string; platform?:string; roads?:string; position?:string; reference?:string; links:string[]; table:string; row:number }
-type Table = {id:string; book:keyof typeof books; title:string; rows:number}
-type Index = { points:Point[]; tables:Table[] }
+type Table = Index['tables'][number]
 type Coverage = { lines:[string,number,number,Coordinate[]][]; roads:Record<string,[string,string]>; stats:number[][] }
 type Row = [number, Record<string,string|[string,string]>]
 const sitePhotosByRecord: Partial<Record<string, string>> = {

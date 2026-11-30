@@ -17,6 +17,8 @@ import type { RoutingNetwork } from './routing-network'
 import type { CatalogPlace } from './types'
 import { GradeReading, SlopeGuide } from './SlopeReference'
 import { inStreetReviewArea } from './street-evidence'
+import { legShowcase, routeShowcase } from './route-showcase'
+import RouteEvidencePhotos from './RouteEvidencePhotos'
 import './planner.css'
 
 function EndpointField({ slot, value, places, onPlace, onMap, onClear }: {
@@ -111,19 +113,24 @@ function EvidenceLinks({ ids, onField }: { ids: string[]; onField: (id: string) 
   </li>)}</ul> : null
 }
 
+function ShowcaseReading({ children }: { children?: ReactNode }) {
+  return children ? <small className="planner-showcase-reading"><span>展示</span> {children}</small> : null
+}
+
 function LegDetails({ leg, onReport, onReportLeg, onStreetReview }: {
   leg: PlannedLeg; onReport: (segmentId: string) => void; onReportLeg: (leg: PlannedLeg) => void
   onStreetReview: (leg: PlannedLeg) => void
 }) {
   const { way } = leg
+  const example = legShowcase(leg)
   return <div className="planner-leg" id="planner-leg-details">
     <div className="planner-leg-title"><strong>{leg.name}</strong><span>{formatDistance(leg.distanceM)}</span></div>
     {leg.teamSegmentNames.length > 0 && <p className="planner-team-note">此段在圖上與團隊試走線重疊，可對照試走紀錄。</p>}
     <dl>
-      <div><dt>圖資坡度</dt><dd><GradeReading grade={way.inclinePercent} /></dd></div>
-      <div><dt>路寬標記</dt><dd>{way.widthM === null ? '未知' : `${way.widthM} m`}</dd></div>
-      <div><dt>路面</dt><dd>{surfaceLabel(way.surface)}</dd></div>
-      <div><dt>平整度</dt><dd>{smoothnessLabel(way.smoothness)}</dd></div>
+      <div><dt>圖資坡度</dt><dd><GradeReading grade={way.inclinePercent} /><ShowcaseReading>{example?.slope && `${example.slope}%`}</ShowcaseReading></dd></div>
+      <div><dt>路寬標記</dt><dd>{way.widthM === null ? '未知' : `${way.widthM} m`}<ShowcaseReading>{example?.width && `${example.width} 公分`}</ShowcaseReading></dd></div>
+      <div><dt>路面</dt><dd>{surfaceLabel(way.surface)}<ShowcaseReading>{example?.surface}</ShowcaseReading></dd></div>
+      <div><dt>平整度</dt><dd>{smoothnessLabel(way.smoothness)}<ShowcaseReading>{example?.smoothness}</ShowcaseReading></dd></div>
     </dl>
     {(way.ramp || way.crossing) && <p>公開圖資標記為{way.ramp ? '坡道' : '行穿線'}。</p>}
     {way.wheelchair === 'limited' && <p>公開圖資標記為輪椅通行受限。</p>}
@@ -160,6 +167,8 @@ export default function PlannerPanel(props: Props) {
   const { plan, network, result, selected, activeLeg } = props
   const legIndex = activeLeg && selected ? selected.legs.indexOf(activeLeg) : -1
   const requests = useMemo(() => selected ? routeMeasurementRequests(selected.legs) : [], [selected])
+  const showcase = useMemo(() => selected ? routeShowcase(selected) : undefined, [selected])
+  const hasCampusStreetReview = selected?.coordinates.some(inStreetReviewArea)
   const bounds = network?.bounds ?? pilotRoutingBounds
   const places = useMemo(() => props.places.filter(place => canPlanToPlace(place) && inRoutingBounds(place.coordinate,bounds)), [props.places,bounds])
   return <section className="planner-panel" aria-labelledby="panel-heading">
@@ -195,17 +204,19 @@ export default function PlannerPanel(props: Props) {
           </button></li>)}
         </ul>}
         <dl className="planner-route-metrics">
-          <div><dt>圖資已標最大坡度</dt><dd><GradeReading grade={selected.markedSlopeMax} /></dd></div>
-          <div><dt>已標最窄路寬</dt><dd>{selected.markedWidthMin === null ? '未知' : `${selected.markedWidthMin} m`}</dd></div>
+          <div><dt>圖資已標最大坡度</dt><dd><GradeReading grade={selected.markedSlopeMax} /><ShowcaseReading>{showcase?.slope && `${showcase.slope}%`}</ShowcaseReading></dd></div>
+          <div><dt>已標最窄路寬</dt><dd>{selected.markedWidthMin === null ? '未知' : `${selected.markedWidthMin} m`}<ShowcaseReading>{showcase?.width && `${showcase.width} 公分`}</ShowcaseReading></dd></div>
         </dl>
         {selected.markedSlopeMax !== null && <SlopeGuide />}
         <div className="planner-route-notes">
+          {(showcase?.slope || showcase?.width) && <p>「展示」是缺資料路段的模擬值，請勿用來判斷通行。</p>}
           {selected.markedSlopeMax !== null && selected.legs.some(leg => leg.way.inclinePercent === null) && <p>部分路段缺坡度，最大值只涵蓋有標記的路段。</p>}
           {plan.preference === 'gentle' && result.routes.every(route => route.markedSlopeMax === null) && <p>這些路線都缺坡度資料，無法判斷哪條較平緩。</p>}
           {selected.teamM > 0 && <p>約 {formatDistance(selected.teamM)} 與團隊試走線重疊。</p>}
           {props.reportsNote && <p>{props.reportsNote}</p>}
         </div>
-        {selected.coordinates.some(inStreetReviewArea) && <div className="place-evidence-actions">
+        {hasCampusStreetReview && <RouteEvidencePhotos coordinates={selected.coordinates} places={props.places} onField={props.onField} />}
+        {hasCampusStreetReview && <div className="place-evidence-actions">
           <button type="button" className="button secondary" onClick={()=>props.onRouteEvidence(selected)} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />查看整條路線的街景</button>
         </div>}
         {selected.fieldPointIds.length > 0 && <details className="planner-details">

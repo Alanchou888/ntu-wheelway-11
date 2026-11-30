@@ -1,0 +1,64 @@
+import { useEffect, useMemo, useState } from 'react'
+import PhotoGallery from './PhotoGallery'
+import WorkbookImages from './WorkbookImages'
+import { mapillaryKey, streetEvidenceDistance, streetEvidenceRadiusM, streetReviewBooks, streetReviewDataRoot } from './street-evidence'
+import type { StreetReviewIndex } from './street-evidence'
+import type { CatalogPlace, Coordinate } from './types'
+
+interface Props {
+  coordinates: Coordinate[]
+  places: CatalogPlace[]
+  onField: (id: string) => void
+}
+
+export default function RouteEvidencePhotos({ coordinates, places, onField }: Props) {
+  const [index, setIndex] = useState<StreetReviewIndex>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch(`${streetReviewDataRoot}/index.json`, { signal: controller.signal }).then(response => {
+      if (!response.ok) throw new Error('Street review index unavailable')
+      return response.json() as Promise<StreetReviewIndex>
+    }).then(data => {
+      if (!controller.signal.aborted) setIndex(data)
+    }).catch(() => {
+      if (!controller.signal.aborted) setFailed(true)
+    })
+    return () => controller.abort()
+  }, [])
+
+  const { street, field } = useMemo(() => {
+    const distance = (point: Coordinate) => streetEvidenceDistance(point, { name: '', coordinates })
+    const street = index?.points.flatMap(point => {
+      if (point.kind !== 'camera') return []
+      const distanceM = distance(point.coordinate)
+      if (distanceM > streetEvidenceRadiusM) return []
+      const link = point.links.find(link => mapillaryKey(link))
+      const key = link && mapillaryKey(link)
+      return link && key ? [{ point, link, key, distanceM }] : []
+    }).sort((a, b) => a.distanceM - b.distanceM)[0]
+    const field = places.filter(place => place.category === 'field' && place.photos.length > 0)
+      .map(place => ({ place, distanceM: distance(place.coordinate) }))
+      .filter(item => item.distanceM <= 150)
+      .sort((a, b) => a.distanceM - b.distanceM)[0]
+    return { street, field }
+  }, [coordinates, index, places])
+  const table = index?.tables.find(table => table.id === street?.point.table)
+  const distanceLabel = (distanceM: number) => distanceM < 1 ? '在路線上' : `距路線約 ${Math.round(distanceM)} 公尺`
+
+  return <section className="planner-route-photos" aria-label="路線附近照片">
+    <h3>路線附近照片</h3>
+    {street ? <div className="planner-photo-card" key={street.key}>
+      <p><strong>Mapillary 街景</strong> · 取景點{distanceLabel(street.distanceM)}{street.point.date && ` · ${street.point.date}`}</p>
+      <iframe src={`https://www.mapillary.com/embed?image_key=${street.key}&style=photo`}
+        title="路線附近的 Mapillary 街景" loading="lazy" referrerPolicy="strict-origin" />
+      <a href={street.link} target="_blank" rel="noreferrer">開啟 Mapillary 原圖</a>
+      {table && <WorkbookImages sheet={table.title} row={street.point.row} book={streetReviewBooks[table.book]} />}
+    </div> : <p className="planner-source-note" role="status">{failed ? '街景清單暫時無法載入。' : index ? '這條路線附近沒有可直接預覽的街景。' : '正在找路線附近的街景…'}</p>}
+    {field && <div className="planner-photo-card" key={field.place.id}>
+      <p><strong>{field.place.name}</strong><br />團隊實勘 · 紀錄點{distanceLabel(field.distanceM)}</p>
+      <PhotoGallery photos={field.place.photos} />
+      <button type="button" className="button secondary" onClick={() => onField(field.place.id)}>查看實勘點</button>
+    </div>}
+  </section>
+}
