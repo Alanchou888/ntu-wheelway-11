@@ -54,7 +54,7 @@ export function HelpPage({ onDemo, onPlan, onSources }: { onDemo: () => void; on
     <div className="standalone-inner help-inner">
       <h1 id="panel-heading" tabIndex={-1}>使用指南</h1>
       <ol className="help-steps mvp-help-steps">
-        <li><strong>自己選起終點</strong><p>搜尋地點或在校園地圖上選兩點，查看沿公開道路和步道算出的路線。</p></li>
+        <li><strong>規劃路線</strong><p>選好起終點和通行身分，就能查看路線和坡度提示。</p></li>
         <li><strong>查看館舍入口</strong><p>從地圖的建物卡查看入口紀錄。也可以補上照片、門寬或入口方向。</p></li>
         <li><strong>查看沿途注意</strong><p>從路線或地圖點開坡道、路面和狹窄處，看試走觀察、照片與量測。</p></li>
         <li><strong>查找附近設施</strong><p>地圖上方可快速找坡道、廁所和電梯。從地點或路段卡可查看附近街景。</p></li>
@@ -67,7 +67,8 @@ export function HelpPage({ onDemo, onPlan, onSources }: { onDemo: () => void; on
       <details className="mvp-help-details">
         <summary>資料說明</summary>
         <p>第 11 組實際走過去程與回程。圖上距離是估算，博雅館內轉折尚未測繪。實勘卡的寬度與手機角度是單點讀值，整段通行資料請從路段查看。</p>
-        <p>新路線依 OpenStreetMap 規劃，會避開已標記的階梯和封閉，部分路段仍缺坡度或路寬。路況回報可查看時間與內容。</p>
+        <p>標為「展示」的路況與館舍數字是模擬資料。實際通行請參考現場狀況、近期回報與照片的拍攝日期。</p>
+        <p>新路線依 OpenStreetMap 規劃，會避開已標記的階梯和封閉。圖資標記和單點量測各有涵蓋範圍。</p>
         {onSources && <button className="button secondary" onClick={onSources}>查看地圖來源</button>}
       </details>
       <details className="mvp-help-details">

@@ -5,7 +5,7 @@ import type { Campus, CatalogCategory, CatalogPlace, Coordinate, Entrance, Navig
 import { buildWalkedRoutes, walkedDistanceLabel } from './walked-routes'
 import { formatDate, formatDistance, fromHash, lineDistance, lineMidpoint } from './routes'
 import { publicHash, publicNavigation } from './public-navigation'
-import { favoriteFor, readFavorites, resolveSharedRoute, writeFavorites } from './product'
+import { favoriteFor, readFavorites, readTravelRole, resolveSharedRoute, writeFavorites, writeTravelRole } from './product'
 import type { Favorite } from './product'
 import { HelpPage, SavedRoutes, UnavailableRoute } from './ProductScreens'
 import PhotoGallery from './PhotoGallery'
@@ -179,6 +179,7 @@ export default function App() {
   const [copyMessage, setCopyMessage] = useState('')
   const [copyFallback, setCopyFallback] = useState(false)
   const [favorites, setFavorites] = useState(readFavorites)
+  const [travelRole, setTravelRole] = useState(readTravelRole)
   const [favoriteMessage, setFavoriteMessage] = useState('')
   const [undoFavorites, setUndoFavorites] = useState<Favorite[] | null>(null)
   const [sheetSize, setSheetSize] = useState<SheetSize>(() => defaultSheetSize(state))
@@ -657,6 +658,7 @@ export default function App() {
 
           <div className="route-panel-content" hidden={discovering}>
             {planning ? <PlannerPanel plan={plan} result={plannedResult} selected={planned} activeLeg={plannedLeg}
+              travelRole={travelRole} onTravelRole={role => { setTravelRole(role); writeTravelRole(role) }}
               network={routing.network} networkError={routing.error} places={catalog?.places ?? []} reportsNote={planReportNote}
               shareMessage={copyMessage || favoriteMessage} manualLink={copyFallback ? routeLink : undefined}
               onPlace={planFromPlace} onMap={beginPlannerPick} onClear={choosePlanEndpoint}

@@ -1,18 +1,18 @@
-import { angleTiers, gradeDegrees, gradeTier, slopeTiers } from './slope-reference'
-import type { SlopeTier } from './slope-reference'
+import { angleTiers, gradeDegrees, gradeTier, slopeTiers, uphillLabels } from './slope-reference'
+import type { SlopeTier, TravelRole } from './slope-reference'
 import { formatFieldAngle } from './field-observations'
 import type { FieldObservation } from './field-observations'
 import './slope-reference.css'
 
-function SlopeTag({ tier }: { tier: SlopeTier }) {
-  return <span className={`slope-tag slope-tag-${tier}`}>{slopeTiers[tier].label}</span>
+function SlopeTag({ tier, role }: { tier: SlopeTier; role?: TravelRole }) {
+  return <span className={`slope-tag slope-tag-${tier}`}>{role ? uphillLabels[role][tier] : slopeTiers[tier].label}</span>
 }
 
-export function GradeReading({ grade }: { grade: number | null }) {
+export function GradeReading({ grade, role, compact }: { grade: number | null; role?: TravelRole; compact?: boolean }) {
   const tier = gradeTier(grade)
   if (grade === null || !tier) return <span>未知</span>
   return <span className="slope-reading">
-    <strong>{Math.abs(grade)}%</strong><span>（約 {gradeDegrees(grade).toFixed(2)}°）</span><SlopeTag tier={tier} />
+    <strong>{Math.abs(grade)}%</strong>{!compact && <span>（約 {gradeDegrees(grade).toFixed(2)}°）</span>}<SlopeTag tier={tier} role={role} />
   </span>
 }
 
@@ -45,10 +45,11 @@ export function SlopeGuide() {
     <ul>{Object.entries(slopeTiers).map(([key, tier]) => <li key={key}>
       <strong>{tier.label}</strong><span>{tier.range}{key === 'mid' && '（約 8.33% 為上限）'} · {tier.angleRange}</span>
     </li>)}</ul>
-    <p>5% 參考無障礙通路的縱坡設計建議，1:12 是一般無障礙坡道的設計基準。短階差有例外。實際好不好推，還要看坡道長度、路寬、路面和扶手。</p>
+    <p>標籤參考無障礙通路的 5% 縱坡設計建議，以及一般坡道 1:12 的設計基準。實際上坡難度也受坡長、路面與輪椅規格影響。</p>
+    <p>手動輪椅與陪同者會看到推行費力程度，電動輪椅會看到坡度與控制提示。身分會記在這個瀏覽器，路線排序使用「選路偏好」。</p>
     <p>單點傾角用手機讀值。量測方向未記錄時，只能以「若沿行進方向量測」對照上述標籤。</p>
     <ul className="slope-sources">
-      <li><a href="https://www.nlma.gov.tw/uploads/files/7a8634f2b0ffa682921b78bd7865154f.pdf#page=122" target="_blank" rel="noreferrer">市區道路及附屬工程設計規範 14.2</a></li>
+      <li><a href="https://www.nlma.gov.tw/filesys/file/chinese/law/c1130912-1.pdf" target="_blank" rel="noreferrer">市區道路及附屬工程設計規範 14.2</a></li>
       <li><a href="https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=D0070156&flno=20" target="_blank" rel="noreferrer">市區道路及附屬工程設計標準第 20 條</a></li>
       <li><a href="https://www.nlma.gov.tw/uploads/files/e9abb44ff171074d23a7d1d5ee35b4a4.pdf#page=25" target="_blank" rel="noreferrer">建築物無障礙設施設計規範 206.2.3</a></li>
     </ul>

@@ -234,7 +234,7 @@ export default function StreetReviewDialog({focus: initialFocus,tasks,onClose,on
     (task.kind==='photo' ? !!report.photoUrl : report.measurements?.widthCm!=null))
   return <dialog ref={dialog} className="street-review" data-context={!!focus} aria-labelledby="street-review-title" onCancel={event=>{event.preventDefault();onClose()}}>
     <header className="street-review-head"><div><h1 id="street-review-title">{tasks?'幫忙補校園路況':'臺大校園街景'}</h1>
-      <p>{tasks?'從待現勘工作表選一個你會經過的點，補上照片或量測。':'街景是拍攝當時的參考。點位只代表畫面觀察或單點量測，整段路的通行條件仍需確認。'}</p></div>
+      <p>{tasks?'選一個你會經過的點，補上照片或量測。':'查看街景、拍攝日期與沿途紀錄。'}</p></div>
       <button type="button" className="icon-button" aria-label="關閉校園街景" onClick={onClose}><X aria-hidden="true" size={22}/></button>
     </header>
     <nav className="street-review-tabs" aria-label="街景資料檢視">

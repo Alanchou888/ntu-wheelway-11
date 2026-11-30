@@ -1,4 +1,6 @@
 import type { Mode, NavigationState, Route, RouteLimits } from './types'
+import { travelRoles } from './slope-reference'
+import type { TravelRole } from './slope-reference'
 import { candidateRoutes, fromHash, isEligible, metrics, toHash, validSurveyDate } from './routes'
 
 export const emptyLimits: RouteLimits = { maxSlope: null, minWidth: null, maxStep: null, recheckDays: null }
@@ -42,6 +44,19 @@ export function resolveSharedRoute(routes: Route[], state: NavigationState): { r
 export interface Favorite { key: string; name: string; hash: string; savedAt: string; mode: Mode; origin: string }
 const favoritesKey = 'wheelway:favorites:v1'
 const preferencesKey = 'wheelway:preferences:v1'
+const travelRoleKey = 'wheelway:travel-role:v1'
+
+export function readTravelRole(): TravelRole {
+  try {
+    const saved = localStorage.getItem(travelRoleKey)
+    if (saved && Object.hasOwn(travelRoles, saved)) return saved as TravelRole
+  } catch { /* The preference still works for this visit when browser storage is blocked. */ }
+  return 'manual'
+}
+
+export function writeTravelRole(role: TravelRole) {
+  try { localStorage.setItem(travelRoleKey, role) } catch { /* Keep the active selection. */ }
+}
 export function readFavorites(): Favorite[] {
   try {
     const value = JSON.parse(localStorage.getItem(favoritesKey) ?? 'null')

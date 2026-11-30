@@ -10,7 +10,7 @@ import {inRoutingBounds,pilotRoutingBounds} from './routing-network'
 import type {FieldObservation} from './field-observations'
 import {BoyaFloorPlan,boyaFloorPointIds} from './BoyaFloorPlan'
 import PhotoGallery from './PhotoGallery'
-import {FieldSlopeReading,GradeReading,SlopeGuide} from './SlopeReference'
+import {FieldSlopeReading,GradeReading} from './SlopeReference'
 import {campusExample} from './campus-showcase'
 import './place-discovery.css'
 
@@ -187,7 +187,6 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
     <p className="field-card-date">實勘日期 {formatDate(place.retrievedAt)}</p>
     {boyaFloorPointIds.has(field.id) && <BoyaFloorPlan />}
     {placeActions}
-    {field.facilityCategory==='ramp'&&field.angles?.some(reading=>reading.degrees!==null)&&<SlopeGuide />}
     <details className="field-source">
       <summary>量測、位置與來源</summary>
       {field.angles && <>
@@ -215,12 +214,11 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
     {cityPlace && !inPilot && <p className="place-card-subtitle">此地點在公館至大安森林公園的路線試算區之外。</p>}
     {example && <details className="campus-showcase" open={showExample || undefined}>
       <summary>展示資料 · {example.title}</summary>
-      <p><strong>模擬情境</strong>，數字只供操作展示，請依現場資料判斷通行。</p>
       <p>{example.note}</p>
       {(example.width !== undefined || example.grade !== undefined || example.step !== undefined) && <dl className="place-facts">
-        {example.width !== undefined && <div><dt>模擬淨寬</dt><dd>{example.width} 公分</dd></div>}
-        {example.grade !== undefined && <div><dt>模擬坡度</dt><dd><GradeReading grade={example.grade} /></dd></div>}
-        {example.step !== undefined && <div><dt>模擬階差</dt><dd>{example.step} 公分</dd></div>}
+        {example.width !== undefined && <div><dt>淨寬</dt><dd>{example.width} 公分</dd></div>}
+        {example.grade !== undefined && <div><dt>坡度</dt><dd><GradeReading grade={example.grade} /></dd></div>}
+        {example.step !== undefined && <div><dt>階差</dt><dd>{example.step} 公分</dd></div>}
       </dl>}
     </details>}
     {buildingFields.length>0&&<section className="place-nearby place-building-access">
@@ -246,7 +244,6 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
       {place.widthM!==null&&<div><dt>圖資路寬</dt><dd>{place.widthM} 公尺</dd></div>}
       {place.slopePercent!==null&&<div><dt>圖資坡度</dt><dd><GradeReading grade={place.slopePercent} /></dd></div>}
     </dl>
-    {place.slopePercent!==null&&<SlopeGuide />}
     {place.routePlaceId&&<section className="place-entrances"><h2>{mode==='demo'?'先前記錄的位置':'路線入口'}</h2>{entrances.length?<ul>{entrances.map(entrance=><li key={entrance.id}><MapPin size={17}/><div><strong>{entrance.name}</strong><p>{entrance.source}</p>{entrance.verifiedAt&&<small>查核日期 {formatDate(entrance.verifiedAt)}</small>}</div></li>)}</ul>:<p>目前沒有符合條件的路線位置。</p>}</section>}
     {place.photos.length>0&&<section className="place-photo-section"><h2>地點照片</h2><PhotoGallery photos={place.photos}/></section>}
     {nearby.length>0&&<section className="place-nearby"><h2>附近設施<span>直線 250 m 內</span></h2>{nearby.map(({candidate,offsetM})=><button key={candidate.id} onClick={()=>onChoose(candidate)}><PlaceIcon category={candidate.category} size={18}/><span>{candidate.name}<small>直線 {formatDistance(offsetM)}</small></span><ChevronRight size={16}/></button>)}</section>}

@@ -15,7 +15,9 @@ import type { PlannedLeg, PlannedRoute, PlanningResult } from './routing-plan'
 import { inRoutingBounds, networkUrl, pilotRoutingBounds } from './routing-network'
 import type { RoutingNetwork } from './routing-network'
 import type { CatalogPlace } from './types'
-import { GradeReading, SlopeGuide } from './SlopeReference'
+import { GradeReading } from './SlopeReference'
+import { travelRoles } from './slope-reference'
+import type { TravelRole } from './slope-reference'
 import { inStreetReviewArea } from './street-evidence'
 import { legShowcase, routeShowcase } from './route-showcase'
 import RouteEvidencePhotos from './RouteEvidencePhotos'
@@ -118,10 +120,11 @@ function EvidenceLinks({ ids, onField }: { ids: string[]; onField: (id: string) 
 }
 
 function ShowcaseReading({ children }: { children: ReactNode }) {
-  return <span className="planner-showcase-reading"><span title="模擬值，請以現場為準">展示</span> {children}</span>
+  return <span className="planner-showcase-reading"><span className="planner-showcase-badge">展示</span> {children}</span>
 }
 
-function LegDetails({ leg, onReport, onReportLeg, onStreetReview }: {
+function LegDetails({ leg, travelRole, onReport, onReportLeg, onStreetReview }: {
+  travelRole: TravelRole
   leg: PlannedLeg; onReport: (segmentId: string) => void; onReportLeg: (leg: PlannedLeg) => void
   onStreetReview: (leg: PlannedLeg) => void
 }) {
@@ -129,7 +132,8 @@ function LegDetails({ leg, onReport, onReportLeg, onStreetReview }: {
   const example = legShowcase(leg)
   const inCampus = leg.coordinates.every(inStreetReviewArea)
   const readings = [
-    { label: '坡度', actual: way.inclinePercent !== null && <GradeReading grade={way.inclinePercent} />, example: example?.slope !== undefined && `${example.slope}%` },
+    { label: '坡度', actual: way.inclinePercent !== null && <GradeReading grade={way.inclinePercent} role={travelRole} compact />,
+      example: example?.slope !== undefined && <GradeReading grade={example.slope} role={travelRole} compact /> },
     { label: '路寬', actual: way.widthM !== null && `${way.widthM} m`, example: example?.width !== undefined && `${example.width} 公分` },
     { label: '路面', actual: way.surface !== null && surfaceLabel(way.surface), example: example?.surface },
     { label: '平整度', actual: way.smoothness !== null && smoothnessLabel(way.smoothness), example: example?.smoothness },
@@ -159,6 +163,7 @@ function LegDetails({ leg, onReport, onReportLeg, onStreetReview }: {
 }
 
 interface Props {
+  travelRole: TravelRole; onTravelRole: (role: TravelRole) => void
   plan: PlanRequest; result?: PlanningResult; selected?: PlannedRoute; activeLeg?: PlannedLeg
   network?: RoutingNetwork; networkError: boolean; places: CatalogPlace[]
   reportsNote: string; shareMessage: string; manualLink?: string
@@ -174,7 +179,7 @@ interface Props {
 }
 
 export default function PlannerPanel(props: Props) {
-  const { plan, network, result, selected, activeLeg } = props
+  const { plan, network, result, selected, activeLeg, travelRole } = props
   const legIndex = activeLeg && selected ? selected.legs.indexOf(activeLeg) : -1
   const requests = useMemo(() => selected ? routeMeasurementRequests(selected.legs) : [], [selected])
   const showcase = useMemo(() => selected ? routeShowcase(selected) : undefined, [selected])
@@ -193,6 +198,11 @@ export default function PlannerPanel(props: Props) {
       <button type="button" className="planner-icon planner-swap" aria-label="交換起點與終點" title="交換起點與終點"
         disabled={!plan.start && !plan.end} onClick={props.onSwap}><ArrowDownUp size={19} aria-hidden="true" /></button>
     </div>
+    <label className="planner-preference">通行身分
+      <select value={travelRole} onChange={event => props.onTravelRole(event.target.value as TravelRole)}>
+        {Object.entries(travelRoles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select>
+    </label>
     <label className="planner-preference">選路偏好
       <select value={plan.preference} onChange={event => props.onPreference(event.target.value as PlanningPreference)}>
         {Object.entries(planningPreferences).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -205,7 +215,6 @@ export default function PlannerPanel(props: Props) {
       ? <p className="planner-message">選好起終點後，地圖會自動算出路線。</p>
       : result.status !== 'ok' ? <p className="planner-message" role="alert">{failures[result.status]}</p> : selected && <>
         <h2>規劃結果</h2>
-        {!inCampus && <p className="planner-source-note">公開路網 · 團隊尚未查核全程</p>}
         <RouteCards routes={result.routes} selected={selected} onChoose={props.onCandidate} />
         <h2>沿途路況</h2>
         {selected.reports.length>0 && <ul className="planner-reports" aria-label="沿途近期路況">
@@ -217,7 +226,8 @@ export default function PlannerPanel(props: Props) {
           {selected.markedSlopeMax !== null || showcase?.slope !== undefined || !inCampus ? <div>
             <dt>{selected.markedSlopeMax === null && showcase?.slope !== undefined ? '最大坡度' : '圖資標記最大坡度'}</dt>
             <dd>{selected.markedSlopeMax === null && showcase?.slope !== undefined
-              ? <ShowcaseReading>{showcase.slope}%</ShowcaseReading> : <GradeReading grade={selected.markedSlopeMax} />}</dd>
+              ? <ShowcaseReading><GradeReading grade={showcase.slope} role={travelRole} compact /></ShowcaseReading>
+              : <GradeReading grade={selected.markedSlopeMax} role={travelRole} compact />}</dd>
           </div> : null}
           {selected.markedWidthMin !== null || showcase?.width !== undefined || !inCampus ? <div>
             <dt>{selected.markedWidthMin === null && showcase?.width !== undefined ? '最窄路寬' : '圖資標記最窄路寬'}</dt>
@@ -225,7 +235,6 @@ export default function PlannerPanel(props: Props) {
               ? <ShowcaseReading>{showcase.width} 公分</ShowcaseReading> : '未知'}</dd>
           </div> : null}
         </dl>
-        {selected.markedSlopeMax !== null && <SlopeGuide />}
         <div className="planner-route-notes">
           {selected.teamM > 0 && <p>約 {formatDistance(selected.teamM)} 與團隊試走線重疊。</p>}
           {props.reportsNote && <p>{props.reportsNote}</p>}
@@ -246,7 +255,7 @@ export default function PlannerPanel(props: Props) {
               {selected.legs.map((leg, index) => <option key={leg.id} value={leg.id}>第 {index + 1} 段 · {leg.name} · {formatDistance(leg.distanceM)}</option>)}
             </select>
           </label>
-          {activeLeg && legIndex >= 0 && <LegDetails leg={activeLeg} onReport={props.onReport} onReportLeg={props.onReportLeg} onStreetReview={props.onStreetReview} />}
+          {activeLeg && legIndex >= 0 && <LegDetails leg={activeLeg} travelRole={travelRole} onReport={props.onReport} onReportLeg={props.onReportLeg} onStreetReview={props.onStreetReview} />}
         </details>
         {requests.length > 0 && <details className="planner-details planner-measurement-requests">
           <summary><span><Ruler size={16} aria-hidden="true" />幫忙補資料（{requests.length}）</span><ChevronDown size={15} aria-hidden="true" /></summary>

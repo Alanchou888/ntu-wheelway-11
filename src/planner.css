@@ -87,7 +87,7 @@
 .planner-route-metrics dd { margin: 1px 0 0; font-size: 16px; font-weight: 650; }
 .planner-route-metrics:empty { display: none; }
 .planner-showcase-reading { display: inline-flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; font-weight: 650; }
-.planner-showcase-reading > span { padding: 1px 6px; border-radius: 4px; background: #f0eaf8; color: #554274; font-size: 12px; }
+.planner-showcase-badge { padding: 1px 6px; border-radius: 4px; background: #f0eaf8; color: #554274; font-size: 12px; }
 .planner-route-photos { margin: 16px 0 10px; }
 .planner-route-photos h3 { margin: 0 0 8px; font-size: 15px; }
 .planner-photo-card { display: grid; gap: 6px; min-width: 0; margin-bottom: 12px; }

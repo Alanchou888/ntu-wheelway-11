@@ -5,6 +5,15 @@ export const slopeTiers = {
 } as const
 
 export type SlopeTier = keyof typeof slopeTiers
+export const travelRoles = { manual: '手動輪椅', electric: '電動輪椅', companion: '陪同者' } as const
+export type TravelRole = keyof typeof travelRoles
+
+export const uphillLabels: Record<TravelRole, Record<SlopeTier, string>> = {
+  manual: { low: '上坡較省力', mid: '上坡較費力', high: '上坡很吃力' },
+  electric: { low: '坡度較緩', mid: '較陡，留意控速', high: '陡坡，核對車款坡度上限' },
+  companion: { low: '協助推行較省力', mid: '協助推行較費力', high: '協助推行很吃力' },
+}
+
 export const gentleGrade = 5
 export const standardRampGrade = 100 / 12
 export const gradeDegrees = (grade: number) => Math.atan(Math.abs(grade) / 100) * 180 / Math.PI
