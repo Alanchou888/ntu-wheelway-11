@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Bookmark, BookOpen, Camera, ChevronDown, ChevronRight, Copy, Info, LoaderCircle, Map as MapIcon, MessageSquare, Printer, Route as RouteIcon, TriangleAlert, X } from 'lucide-react'
 import CampusMap, { colors } from './CampusMap'
 import type { Campus, CatalogCategory, CatalogPlace, Coordinate, Entrance, NavigationState, Route, Segment } from './types'
@@ -43,6 +43,9 @@ import './campus-design.css'
 import './route-experience.css'
 import './road-conditions.css'
 import './mvp.css'
+import './street-review.css'
+
+const StreetReviewDialog = lazy(() => import('./StreetReviewDialog'))
 
 const navItems = [
   { screen: 'compare', label: '地圖', icon: MapIcon },
@@ -156,6 +159,8 @@ export default function App() {
   const [placeFeedback, setPlaceFeedback] = useState('')
   const [fieldGroup, setFieldGroup] = useState<{ ids: string[]; title: string }>()
   const [showSources, setShowSources] = useState(false)
+  const [showStreetReview,setShowStreetReview]=useState(()=>new URLSearchParams(window.location.search).has('street-review'))
+  const streetReviewTrigger=useRef<HTMLButtonElement>(null)
   const [copyMessage, setCopyMessage] = useState('')
   const [copyFallback, setCopyFallback] = useState(false)
   const [favorites, setFavorites] = useState(readFavorites)
@@ -563,6 +568,7 @@ export default function App() {
           const active = item.screen === 'compare' ? mapScreen : state.screen === item.screen
           return <button key={item.screen} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onClick={() => item.screen === 'compare' ? showDirections() : navigate({ screen: item.screen })}><item.icon size={17} aria-hidden="true" /><span>{item.label}</span></button>
         })}
+        <button ref={streetReviewTrigger} className="street-review-open" onClick={()=>setShowStreetReview(true)} aria-haspopup="dialog"><Camera size={17} aria-hidden="true" /><span>街景</span></button>
         <button disabled={!campus} onClick={() => openCommunity()} aria-haspopup="dialog"><MessageSquare size={17} aria-hidden="true" /><span>路況</span></button>
       </nav>
     </header>
@@ -713,6 +719,12 @@ export default function App() {
     </main>}
     <OfflineStatus />
     {showSources && campus && <SourceDialog campus={{ ...campus, sources: [...campus.sources, ...(catalog?.sources.filter(source => !campus.sources.some(existing => existing.id === source.id)) ?? [])] }} onClose={() => setShowSources(false)} />}
+    {showStreetReview && <Suspense fallback={<p className="sr-only" role="status">載入校園街景…</p>}><StreetReviewDialog onClose={()=>{
+      setShowStreetReview(false)
+      const url=new URL(window.location.href)
+      if(url.searchParams.has('street-review')){url.searchParams.delete('street-review');window.history.replaceState(window.history.state,'',url)}
+      requestAnimationFrame(()=>streetReviewTrigger.current?.focus())
+    }}/></Suspense>}
     {campus && <CommunityDialog open={communityOpen} onClose={() => setCommunityOpen(false)} data={community}
       segments={reportSegments} practiceSegments={communitySegments} intent={communityIntent}
       mapReady={!!reportRoads} mapError={routing.error} onMapRetry={routing.retry} onMapPick={beginCommunityPick}

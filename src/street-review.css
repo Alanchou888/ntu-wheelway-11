@@ -1,0 +1,41 @@
+.app.mvp .product-nav:has(.street-review-open) { grid-template-columns: repeat(5,minmax(0,1fr)); }
+.street-review { width: min(1160px,calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px);
+  padding: 20px; border: 1px solid #cdd9e2; border-radius: 14px; background: #fff; color: #17283a; }
+.street-review::backdrop { background: #1829398c; }
+.street-review-head, .street-review-map-tools, .street-review-links, .street-review-tabs { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.street-review-head { justify-content: space-between; flex-wrap: nowrap; align-items: flex-start; }
+.street-review-head h1 { font-size: 23px; line-height: 1.3; margin: 0; }
+.street-review-head p { font-size: 14px; margin: 6px 0 0; color: #405568; }
+.street-review-head .icon-button { min-width: 44px; min-height: 44px; }
+.street-review-tabs { margin: 13px 0; }
+.street-review-tabs [aria-pressed='true'] { color: #18457d; border-color: #285b99; background: #ebf3ff; }
+.street-review-layout { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(0,1fr); gap: 16px; }
+.street-review-map { height: clamp(250px,52dvh,530px); min-height: 235px; border-radius: 9px; background: #e9eff2; border: 1px solid #d3dfe8; }
+.street-review-map-tools { margin-bottom: 8px; font-size: 13px; }
+.street-review-map-tools strong { font-weight: 600; }
+.street-review-legend { display: flex; flex-wrap: wrap; list-style: none; gap: 8px 13px; padding: 0; margin: 8px 0; font-size: 12px; }
+.street-review-legend li { display: flex; align-items: center; gap: 5px; }
+.street-review-legend span { width: 19px; height: 0; border-top-width: 3px; }
+.street-review-panel { overflow: auto; max-height: 59dvh; padding: 2px 6px 4px 2px; }
+.street-review-inputs { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; }
+.street-review-inputs label { display: grid; gap: 4px; flex: 1 1 145px; font-weight: 600; font-size: 13px; min-width: 0; }
+.street-review input,.street-review select { min-height: 44px; padding: 5px 8px; border: 1px solid #9eafbf; border-radius: 7px; background: #fff; color: inherit; font-size: 16px; max-width: 100%; }
+.street-review .button { min-height: 44px; }
+.street-review-points { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 6px; }
+.street-review-points button { background: #f5f8fa; border: 1px solid #d2dce4; color: inherit; text-align: left; padding: 8px 10px; width: 100%; min-height: 44px; border-radius: 7px; }
+.street-review-points button[aria-pressed='true'] { border-color: #28649f; background: #edf5ff; }
+.street-review-points button span { display: block; color: #405568; font-size: 12px; }
+.street-review-detail { padding: 12px; margin-top: 10px; border-radius: 8px; border: 1px solid #bbcfdd; background: #f8fbfd; }
+.street-review-detail h2 { font-size: 17px; margin: 0; }
+.street-review-detail p, .street-review [role='status'] { margin: 6px 0; font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
+.street-review-table-scroll { overflow: auto; max-height: 56dvh; margin-bottom: 10px; border: 1px solid #d2dce4; }
+.street-review table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.street-review th,.street-review td { padding: 7px 9px; border-bottom: 1px solid #dbe2e9; border-right: 1px solid #dbe2e9; text-align: left; vertical-align: top; }
+.street-review th { background: #eef4f8; white-space: nowrap; }.street-review thead th{position:sticky;top:0}
+.street-review td { min-width: 72px; max-width: 350px; white-space: pre-line; overflow-wrap: anywhere; }
+@media(max-width:760px) {
+  .street-review { width: calc(100vw - 14px); padding: 12px; max-height: calc(100dvh - 14px); }
+  .street-review-layout { grid-template-columns: minmax(0,1fr); gap: 4px; }
+  .street-review-map { height: 29dvh; }
+  .street-review-panel { max-height: none; overflow: visible; padding: 5px 2px; }
+}
