@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Camera, Check, Flag, LoaderCircle, LogIn, MapPin, MessageSquare, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import { categories, impacts, isRoadReportId, needsReportCheck, reactions, relativeTime, reportMeasurementLabels, reportState, validateReport } from './community-model'
 import type { CommunityReport, CommunitySegment, Reaction, ReportCategory, ReportImpact, ReportInput } from './community-model'
-import { addPracticeReport, practiceWidthReportId, recordPracticeReaction, sampleCommunityReports } from './community-practice'
+import { addPracticeReport, recordPracticeReaction, sampleCommunityReports } from './community-practice'
 import { communityRequest, prepareCommunityPhoto } from './useCommunity'
 import type { CommunityData } from './useCommunity'
 import PhotoGallery from './PhotoGallery'
@@ -16,12 +16,19 @@ import './community.css'
 const messageFor = (error: unknown) => error instanceof Error ? error.message : '操作未完成，請稍後再試。'
 const localTime = () => { const date=new Date();return new Date(date.getTime()-date.getTimezoneOffset()*60_000).toISOString().slice(0,16) }
 export const signInHref = () => `/signin-with-chatgpt?return_to=${encodeURIComponent(location.pathname+location.search+location.hash)}`
-export interface CommunityIntent { segmentId: string; coordinate?: Coordinate | null; compose?: boolean; measurement?: RequestedMeasurement }
+export interface ContributionTask { name: string; kind: 'photo' | 'width' | 'entrance'; reference?: string }
+export interface CommunityIntent { segmentId: string; coordinate?: Coordinate | null; compose?: boolean; measurement?: RequestedMeasurement; task?: ContributionTask }
+const taskLabels = { photo: '補現場近照', width: '補通道淨寬', entrance: '補入口資訊' }
+const taskHints = {
+  photo: '拍清楚步道接縫、坡腳或入口，並在地圖選擇照片所對應的位置。',
+  width: '量可通行的最窄處，用公分填寫。請說明量測位置及方向。',
+  entrance: '說明入口在哪一側，補上門檻、門寬或現場照片。',
+}
 
 type PracticeActions = { react: (reaction: Reaction, note: string) => void; withdraw: () => void }
 
-function SignInNote() {
-  return <div className="community-signin"><LogIn size={20} /><div><strong>登入後一起更新路況</strong><p>所有人都能閱讀，登入後可回報、確認現況及撤回自己的內容。</p><a className="button secondary" href={signInHref()} target="_top">使用 ChatGPT 登入</a></div></div>
+function SignInNote({onSignIn}: {onSignIn?:()=>void}) {
+  return <div className="community-signin"><LogIn size={20} /><div><strong>登入後一起更新路況</strong><p>所有人都能閱讀，登入後可回報、確認現況及撤回自己的內容。</p><a className="button secondary" href={signInHref()} target="_top" onClick={onSignIn}>使用 ChatGPT 登入</a></div></div>
 }
 
 function ReportCard({ report, data, segmentName, onOpenPhoto, practice, onSupplement }: {
@@ -102,9 +109,11 @@ function ReportForm({ data, segments, initial, onDone, active, practice }: {
   const segment = segments.find(item => item.id === segmentId)
   const [coordinate,setCoordinate]=useState<Coordinate|null>(initial.coordinate ?? null)
   const fixed = isRoadReportId(initial.segmentId)
-  const [category,setCategory]=useState<ReportCategory>(initial.measurement === 'slopePercent' ? 'ramp' : initial.measurement ? 'other' : 'parking')
-  const [impact,setImpact]=useState<ReportImpact | ''>(initial.measurement ? '' : 'difficult')
+  const [category,setCategory]=useState<ReportCategory>(initial.measurement === 'slopePercent' ? 'ramp' : initial.measurement || initial.task ? 'other' : 'parking')
+  const [impact,setImpact]=useState<ReportImpact | ''>(initial.measurement || initial.task ? '' : 'difficult')
   const [message,setMessage]=useState('')
+  const prefix=initial.task?.reference ? `點位 ${initial.task.reference}｜` : ''
+  const maxMessageLength=500-prefix.length
   const [authorName,setAuthorName]=useState('')
   const [observedAt,setObservedAt]=useState(localTime)
   const [photo,setPhoto]=useState<Blob|null>(null)
@@ -126,7 +135,10 @@ function ReportForm({ data, segments, initial, onDone, active, practice }: {
         const value = String(fields.get(key) ?? '').trim()
         return value ? Number(value) : null
       }
-      const input=validateReport({segmentId,category,impact,message,authorName,coordinate,observedAt:new Date(observedAt).toISOString(),
+      if (initial.task?.kind === 'photo' && !photo) throw new Error('請選一張現場照片。')
+      if (initial.task?.kind === 'width' && !number('widthCm')) throw new Error('請填寫通道淨寬。')
+      if (message.trim().length < 5) throw new Error('請至少用 5 個字說明現場情況。')
+      const input=validateReport({segmentId,category,impact,message:prefix+message.trim(),authorName,coordinate,observedAt:new Date(observedAt).toISOString(),
         measurements: { widthCm: number('widthCm'), stepCm: number('stepCm'), slopePercent: number('slopePercent'), surface: fields.get('surface') },
       },new Set(segments.map(s=>s.id)))
       if (fixed && !input.coordinate) throw new Error('請先標記看到路況的位置。')
@@ -138,7 +150,8 @@ function ReportForm({ data, segments, initial, onDone, active, practice }: {
     }catch(error){setFeedback(messageFor(error))}finally{setBusy(false)}
   }
   return <form className="community-form" onSubmit={e=>{e.preventDefault();void submit(new FormData(e.currentTarget))}}>
-    <h3>{practice ? '新增示範回報' : '回報你看到的路況'}</h3>
+    <h3>{practice ? '新增示範回報' : initial.task ? taskLabels[initial.task.kind] : '回報你看到的路況'}</h3>
+    {initial.task && <p><strong>{initial.task.name}</strong> · {taskHints[initial.task.kind]}</p>}
     <p>{practice ? '可輸入一個假想情境，練習送出回報。' : '回報會公開顯示於所選路段，請描述實際看到的情況。'}</p>
     <fieldset disabled={busy||!!pendingPhotoId}>
       {fixed ? <p className="report-draft-road"><MapPin size={16} aria-hidden="true" />{segment?.name ?? '校園路網標記'}</p>
@@ -146,7 +159,7 @@ function ReportForm({ data, segments, initial, onDone, active, practice }: {
       {segment?.approximate ? <p>館內走向約略，可用整段回報。</p>
         : <ReportPointPicker key={segmentId} segment={segment} coordinate={coordinate} onChange={setCoordinate} active={active&&!busy&&!pendingPhotoId} practice={!!practice} />}
       <div className="community-field-pair"><label><span>問題類型</span><select value={category} onChange={e=>setCategory(e.target.value as ReportCategory)}>{Object.entries(categories).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><label><span>通行影響</span><select required value={impact} onChange={e=>setImpact(e.target.value as ReportImpact)}>{initial.measurement && <option value="" disabled>請選擇現場情況</option>}{Object.entries(impacts).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label></div>
-      <label><span>路況說明</span><textarea required minLength={5} maxLength={500} rows={3} value={message} onChange={e=>setMessage(e.target.value)} placeholder="例如：轉角停了多輛腳踏車，推輪椅需要繞到旁邊。"/><small>{message.length} / 500 字</small></label>
+      <label><span>路況說明</span><textarea required minLength={5} maxLength={maxMessageLength} rows={3} value={message} onChange={e=>setMessage(e.target.value)} placeholder="例如：轉角停了多輛腳踏車，推輪椅需要繞到旁邊。"/><small>{message.length} / {maxMessageLength} 字</small></label>
       <details className="community-measure-fields" open={initial.measurement ? true : undefined}>
         <summary>補充單點量測（選填）</summary>
         <p>{initial.measurement ? `這一處想請你${measurementPrompts[initial.measurement]}。請把地圖標記移到實際量測位置。` : '填寫這個位置量到的數值。'}沒量到的欄位可留空。</p>
@@ -158,7 +171,7 @@ function ReportForm({ data, segments, initial, onDone, active, practice }: {
         </div>
       </details>
       {!practice && <div className="community-field-pair"><label><span>發現時間</span><input required type="datetime-local" value={observedAt} onChange={e=>setObservedAt(e.target.value)}/></label><label><span>公開暱稱（選填）</span><input maxLength={24} value={authorName} onChange={e=>setAuthorName(e.target.value)} placeholder="校園使用者" autoComplete="off"/></label></div>}
-      {!practice && <label className="community-photo-input"><span><Camera size={17} aria-hidden="true" />現場照片（選填，一張）</span><input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={async e=>{
+      {!practice && <label className="community-photo-input"><span><Camera size={17} aria-hidden="true" />{initial.task?.kind === 'photo' ? '現場照片（必填，一張）' : '現場照片（選填，一張）'}</span><input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={async e=>{
         const file=e.target.files?.[0];const call=++photoGeneration.current;setPhoto(null);setFeedback('');if(!file)return;setPhotoBusy(true)
         try{const result=await prepareCommunityPhoto(file);if(call===photoGeneration.current)setPhoto(result)}catch(error){if(call===photoGeneration.current){setFeedback(messageFor(error));e.target.value=''}}finally{if(call===photoGeneration.current)setPhotoBusy(false)}
       }}/><small>照片會縮小並移除原始定位資訊。請避開人臉、車牌及私人資訊。</small></label>}
@@ -177,40 +190,15 @@ function CommunityAdmin({data}:{data:CommunityData}) {
   return <details className="community-admin"><summary>內容管理</summary><form onSubmit={e=>{e.preventDefault();void load()}}><label>管理金鑰<input type="password" required value={token} onChange={e=>setToken(e.target.value)} autoComplete="off"/></label><button className="button secondary" type="submit">載入管理列表</button></form>{error&&<p role="alert">{error}</p>}{loaded&&<p>{reports.length} 則紀錄。作者撤回的內容無法重新公開。</p>}{reports.map(r=><article key={r.id}><strong>{categories[r.category]} · {r.status} · {r.flagCount} 則檢舉</strong><p>{r.message}</p>{r.flags?.map((flag,i)=><p key={i}>檢舉原因：{flag.reason}（{relativeTime(flag.at)}）</p>)}{r.status!=='withdrawn'&&<button className="button secondary" onClick={async()=>{try{await communityRequest(`admin/${r.id}`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:JSON.stringify({status:r.status==='visible'?'hidden':'visible'})});await load();await data.refresh()}catch(e){setError(messageFor(e))}}}>{r.status==='visible'?'隱藏回報':'恢復公開'}</button>}</article>)}</details>
 }
 
-function PracticeRouteComparison({ report, now }: { report?: CommunityReport; now: number }) {
-  const [minimum, setMinimum] = useState(90)
-  const state = report && reportState(report, now)
-  const width = state?.kind === 'active' ? report?.measurements?.widthCm : null
-  const widthStatus = (value?: number | null) => value == null ? '此處淨寬未知' : value < minimum ? '低於設定淨寬' : '此處符合設定淨寬'
-  return <details className="community-measure-fields practice-comparison">
-    <summary>練習比較兩條路線</summary>
-    <p>總圖到博雅的模擬情境。兩條路線各看一個通行點。</p>
-    <label>希望至少有多少淨寬
-      <select value={minimum} onChange={event => setMinimum(Number(event.target.value))}>
-        {[75, 90, 110, 130].map(value => <option key={value} value={value}>{value} 公分</option>)}
-      </select>
-    </label>
-    <ul aria-live="polite">
-      <li><strong>經廣場轉角 · 約 580 公尺</strong><p>{width == null ? widthStatus() : `回報單點淨寬 ${width} 公分 · ${widthStatus(width)}`}</p>
-        {state && <p>{state.label}</p>}</li>
-      <li><strong>繞行較寬步道 · 約 620 公尺</strong><p>模擬單點淨寬 120 公分 · {widthStatus(120)}</p></li>
-    </ul>
-    {report && <button type="button" className="community-link" onClick={() => {
-      const card = document.getElementById(practiceWidthReportId)
-      card?.focus({ preventScroll: true })
-      card?.scrollIntoView({ block: 'center' })
-    }}>前往核對轉角回報</button>}
-  </details>
-}
-
 interface CommunityDialogProps {
   open: boolean; onClose: () => void; data: CommunityData; segments: CommunitySegment[]; practiceSegments: CommunitySegment[]
   intent: CommunityIntent; mapReady: boolean; mapError: boolean; onMapRetry: () => void; onMapPick: () => void
+  onSignIn?: () => void
   onInspect: (id: string, coordinate?: Coordinate | null) => boolean; onOpenPhoto: () => void
 }
 
 export function CommunityDialog({open,onClose,data,segments,practiceSegments,intent,mapReady,mapError,
-    onMapRetry,onMapPick,onInspect,onOpenPhoto}: CommunityDialogProps) {
+    onMapRetry,onMapPick,onInspect,onOpenPhoto,onSignIn}: CommunityDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const lastIntent = useRef<CommunityIntent | null>(null)
   const draftVersion = useRef(0)
@@ -238,7 +226,7 @@ export function CommunityDialog({open,onClose,data,segments,practiceSegments,int
     setPendingOnly(false)
     setView('live')
     setFeedback('')
-    if (intent.compose) setDraft({ target: intent, version: ++draftVersion.current })
+    setDraft(intent.compose ? { target: intent, version: ++draftVersion.current } : undefined)
   }, [open, intent])
 
   const scrollToForm = () => requestAnimationFrame(() => {
@@ -271,12 +259,14 @@ export function CommunityDialog({open,onClose,data,segments,practiceSegments,int
     </div>
     <div className="community-dialog-body" hidden={view !== 'live'}>
       <CommunityStatus data={data} />
+      {intent.task && <div className="practice-banner">
+        <strong>{taskLabels[intent.task.kind]} · {intent.task.name}</strong><p>{taskHints[intent.task.kind]}</p>
+      </div>}
       {data.session.signedIn ? <div className="community-contribute">
         <button type="button" className="button primary" disabled={!mapReady} onClick={onMapPick}><MapPin size={17} aria-hidden="true" />在地圖選回報位置</button>
-        <button type="button" className="button secondary" onClick={() => begin({ segmentId: selectedSegment && !isRoadReportId(selectedSegment.id) ? selectedSegment.id : '' })}>選既有試走路段</button>
         {mapError && <button type="button" className="button plain" onClick={onMapRetry}>重新載入校園路網</button>}
         {!mapReady && !mapError && <p className="community-source-note" role="status">正在載入校園路網…</p>}
-      </div> : !data.loading && !data.error && <SignInNote />}
+      </div> : !data.loading && !data.error && <SignInNote onSignIn={onSignIn} />}
       {draft && data.session.signedIn && <ReportForm key={draft.version} data={data} segments={segments}
         initial={draft.target} active={open && view === 'live'} onDone={id => {
           setFilter(id); setCategory('all'); setPendingOnly(false); setDraft(undefined); setFeedback('已公開回報，其他使用者可以查看及確認。')
@@ -322,7 +312,6 @@ export function CommunityDialog({open,onClose,data,segments,practiceSegments,int
         <strong>示範資料</strong>
         <p>可練習回報和核對。這裡的路況是虛構情境，操作留在此頁。</p>
       </div>
-      <PracticeRouteComparison report={examples.find(report => report.id === practiceWidthReportId)} now={data.now} />
       <div className="community-contribute">
         <button type="button" className="button primary" onClick={() => { setPracticeDraft(true); scrollToForm() }}><Plus size={17} aria-hidden="true" />新增示範回報</button>
         <button type="button" className="button plain" onClick={() => {

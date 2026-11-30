@@ -148,7 +148,7 @@ export default function CampusMap(props: Props) {
     const padding = visiblePadding()
     const options = padding.usable ? { paddingTopLeft: padding.topLeft, paddingBottomRight: padding.bottomRight } : { padding: [35, 40] as L.PointTuple }
     if (points.length) map.fitBounds(L.latLngBounds(points.map(latlng)), { ...options, maxZoom: 18, animate: false })
-    else map.fitBounds(L.latLngBounds(current.campus.places.map(p => latlng(p.coordinate))), { ...options, maxZoom: 18, animate: false })
+    else map.fitBounds([[25.0108,121.5329],[25.0223,121.5488]], { ...options, maxZoom: 18, animate: false })
   }
 
   useEffect(() => {
@@ -393,12 +393,12 @@ export default function CampusMap(props: Props) {
       if (place.id === props.selectedPlaceId) return true
       if (!bounds.contains(latlng(place.coordinate))) return false
       if (filtered) return matchingIds.has(place.id)
-      if (showWalkedPoints && place.category === 'field') return !activeFieldIds || activeFieldIds.has(place.id)
+      if (place.category === 'field') return !activeFieldIds || activeFieldIds.has(place.id)
       if (theme === 'facilities') return place.category !== 'building' && place.category !== 'landmark'
       if (zoom >= 17 && (place.sourceId === 'taipei-metro' || place.sourceId === 'taipei-toilets')) return true
       return !!place.routePlaceId || showFacilities && place.category === 'ramp' ||
-        zoom >= 17 && place.category === 'landmark' ||
-        place.category === 'building' && zoom >= (isOfficialCampusPlace(place) ? 17 : 19)
+        zoom >= 16 && place.category === 'landmark' ||
+        place.category === 'building' && zoom >= (isOfficialCampusPlace(place) ? 16 : 19)
     })
     const groups=props.onSelectPlaceGroup ? (['field','building'] as const).flatMap(category=>{
       const clusterable=shown.filter(place=>place.category===category && !place.routePlaceId &&
@@ -623,7 +623,7 @@ export default function CampusMap(props: Props) {
     {!props.planner && <div className="map-title-pill"><span>臺大公館校區</span><span className="map-title-divider" /><span className="muted">總圖書館與博雅教學館</span></div>}
     <div className="map-actions">
       <button ref={layerButton} className={`map-tool map-theme-tool ${layersOpen ? 'active' : ''}`} onClick={() => setLayersOpen(!layersOpen)} aria-label="地圖圖例與圖層" aria-expanded={layersOpen} title="圖例與圖層"><Layers3 size={20} aria-hidden="true" /><span>{showWalkedPoints ? '圖例' : (mapThemes.find(t=>t.id===theme)?.label ?? '圖層')}</span></button>
-      <button className="map-tool" onClick={()=>{device.session.setFollowing(false);if(props.discoveryActive)props.onReturnRoutes?.();fitRoutes()}} aria-label="回到完整路線" title="回到完整路線"><Scan size={20} aria-hidden="true" /></button>
+      <button className="map-tool" onClick={()=>{device.session.setFollowing(false);if(props.discoveryActive)props.onReturnRoutes?.();fitRoutes()}} aria-label={props.routes.length||props.planner?'回到完整路線':'回到校園總覽'} title={props.routes.length||props.planner?'回到完整路線':'回到校園總覽'}><Scan size={20} aria-hidden="true" /></button>
       {props.screen!=='editor'&&<LocationControls state={device.state} session={device.session} inCoverage={!device.state.fix||withinLocationCoverage(device.state.fix,props.campus.paths.flatMap(path=>path.coordinates))} onActivity={()=>actions.current.onLocationActivity?.()}/>}
       <div className="mobile-map-zoom" role="group" aria-label="縮放地圖">
         <button className="map-tool" onClick={() => mapRef.current?.zoomIn()} disabled={zoom >= 20} aria-label="放大地圖"><Plus size={19} aria-hidden="true" /></button>
@@ -653,7 +653,7 @@ export default function CampusMap(props: Props) {
     {(baseError || (showCampus && campusError)) && <div className="map-network-note" role="status"><CloudOff size={15} />{baseError ? '底圖暫時無法載入，仍可查看動線與清單。' : '校園圖層暫時無法載入，仍可使用底圖與動線。'}</div>}
     <div className={`map-legend ${props.planner ? 'planner-map-key' : theme!=='routes'?'theme-legend':''}`} aria-live="polite">
       {props.planner ? <><span><i className="legend-line planned" />規劃路線</span><span><i className="legend-line alt" />替代路線</span><span><i className="legend-line overlap" />試走線重疊處</span><span><i className="legend-line caution" />回報／選中路段</span></>
-        : theme!=='routes'?<ThemeLegend theme={theme} simulatedSlopes={simulatedSlopes}/>:props.screen === 'editor' ? <span><MapPin size={15} />實勘草稿，尚未發布</span> : props.mode === 'demo' ? <><span><i className="legend-line gentle" />去程</span><span><i className="legend-line direct" />回程</span>{showWalkedPoints && <span>博雅館內走向約略</span>}</> : <span><MapPin size={15} />已查核動線</span>}
+        : theme!=='routes'?<ThemeLegend theme={theme} simulatedSlopes={simulatedSlopes}/>:props.screen === 'editor' ? <span><MapPin size={15} />實勘草稿，尚未發布</span> : !props.routes.length ? <span><MapPin size={15} />臺大校總區</span> : props.mode === 'demo' ? <><span><i className="legend-line gentle" />去程</span><span><i className="legend-line direct" />回程</span>{showWalkedPoints && <span>博雅館內走向約略</span>}</> : <span><MapPin size={15} />已查核動線</span>}
     </div>
     <div className="map-north" aria-hidden="true"><span>↑</span>N</div>
   </section>

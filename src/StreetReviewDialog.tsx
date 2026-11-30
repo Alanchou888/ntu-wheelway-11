@@ -7,6 +7,10 @@ import { FieldSlopeReading } from './SlopeReference'
 import { roadEvidence, streetEvidenceDistance, streetEvidenceRadiusM, streetReviewBounds } from './street-evidence'
 import type { StreetReviewFocus } from './street-evidence'
 import type { Coordinate } from './types'
+import type { ContributionTask } from './Community'
+import type { CommunityReport } from './community-model'
+import PhotoGallery from './PhotoGallery'
+import WorkbookImages from './WorkbookImages'
 
 const dataRoot = '/data/street-review'
 const kinds = {
@@ -17,6 +21,22 @@ const kinds = {
 const books = { photos: '完整街景照片總表', issues: '街景問題判讀', survey: '待現勘與量測清單', coverage: '覆蓋圖資料' }
 const coverageLabels = ['缺近照支持', '僅一端有近照', '兩端有近照']
 const coverageColors = ['#667785', '#ab701b', '#0b7c6b']
+function StreetImage({ links }: { links: string[] }) {
+  const [opened,setOpened]=useState(false)
+  const imageKey=links.flatMap(link=>{
+    try {
+      const url=new URL(link)
+      const key=url.searchParams.get('pKey')
+      return url.protocol==='https:' && ['www.mapillary.com','mapillary.com'].includes(url.hostname) && key && /^\d{5,30}$/.test(key) ? [key] : []
+    } catch { return [] }
+  })[0]
+  if (!imageKey) return null
+  return <div className="street-review-image">
+    {!opened ? <button type="button" className="button secondary" onClick={()=>setOpened(true)}><Camera size={16} aria-hidden="true" />站內預覽 Mapillary</button>
+      : <><iframe src={`https://www.mapillary.com/embed?image_key=${imageKey}&style=photo`} title="Mapillary 街景原始影像" loading="lazy" referrerPolicy="strict-origin" />
+        <p>由 Mapillary 提供影像。若預覽無法顯示，可用下方連結開啟原圖。</p></>}
+  </div>
+}
 type Kind = keyof typeof kinds
 type KindFilter = Kind | 'all'
 type Point = { id:string; kind:Kind; name:string; coordinate:Coordinate; status?:string; note?:string; check?:string
@@ -119,6 +139,7 @@ function Records({tables, initialTable, initialRow}: {tables:Table[]; initialTab
   const [table,setTable]=useState(initialTable??tables[0]?.id??'')
   const [query,setQuery]=useState('')
   const [focusRow,setFocusRow]=useState(initialRow)
+  const [pictureRow,setPictureRow]=useState<number>()
   const [rows,setRows]=useState<Row[]>([])
   const [limit,setLimit]=useState(24)
   const [status,setStatus]=useState('')
@@ -137,7 +158,7 @@ function Records({tables, initialTable, initialRow}: {tables:Table[]; initialTab
   const columns=useMemo(()=>[...new Set(rows.flatMap(([,cells])=>Object.keys(cells)))].sort((a,b)=>a.length-b.length||a.localeCompare(b)),[rows])
   return <section className="street-review-tables" aria-label="來源工作表">
     <div className="street-review-inputs">
-      <label>工作表<select aria-label="工作表" value={table} onChange={event=>{setTable(event.target.value);setFocusRow(undefined);setQuery('')}}>
+      <label>工作表<select aria-label="工作表" value={table} onChange={event=>{setTable(event.target.value);setFocusRow(undefined);setPictureRow(undefined);setQuery('')}}>
         {Object.entries(books).map(([id,label])=>{
           const group=tables.filter(item=>item.book===id)
           return group.length>0 && <optgroup key={id} label={label}>{group.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</optgroup>
@@ -147,9 +168,10 @@ function Records({tables, initialTable, initialRow}: {tables:Table[]; initialTab
     </div>
     {focusRow!==undefined && <button className="button plain" onClick={()=>setFocusRow(undefined)}>顯示整張工作表</button>}
     <p role="status">{status || `${matches.length.toLocaleString()} 列`}</p>
+    {pictureRow!==undefined && tables.filter(item=>item.id===table).map(item=><WorkbookImages key={`${table}-${pictureRow}`} sheet={item.title} row={pictureRow} book={books[item.book]} />)}
     <div className="street-review-table-scroll" tabIndex={0} role="region" aria-label="工作表內容">
       <table><thead><tr><th scope="col">原列</th>{columns.map(column=><th scope="col" key={column}>{column}</th>)}</tr></thead><tbody>
-        {matches.slice(0,limit).map(([number,cells])=><tr key={number}><th scope="row">{number}</th>{columns.map(column=>{
+        {matches.slice(0,limit).map(([number,cells])=><tr key={number}><th scope="row"><button type="button" className="button plain" aria-label={`選擇第 ${number} 列的圖片`} onClick={()=>setPictureRow(number)}>{number}</button></th>{columns.map(column=>{
           const cell=cells[column]
           return <td key={column}>{Array.isArray(cell)?<a href={cell[1]} target="_blank" rel="noreferrer">{cell[0]===cell[1]?'查看來源':cell[0]}</a>:cell}</td>
         })}</tr>)}
@@ -159,8 +181,9 @@ function Records({tables, initialTable, initialRow}: {tables:Table[]; initialTab
   </section>
 }
 
-export default function StreetReviewDialog({focus: initialFocus,onClose,onField,onReport}:{
-  focus?:StreetReviewFocus; onClose:()=>void; onField?:(id:string)=>void; onReport?:(coordinate:Coordinate)=>void
+export default function StreetReviewDialog({focus: initialFocus,tasks,onClose,onField,onReport,reports,onViewReport}:{
+  focus?:StreetReviewFocus; tasks?:boolean; onClose:()=>void; onField?:(id:string)=>void; onReport?:(coordinate:Coordinate,task?:ContributionTask)=>void
+  reports:CommunityReport[]; onViewReport?:(segmentId:string)=>void
 }) {
   const dialog=useRef<HTMLDialogElement>(null)
   const detailTitle=useRef<HTMLHeadingElement>(null)
@@ -169,7 +192,7 @@ export default function StreetReviewDialog({focus: initialFocus,onClose,onField,
   const [attempt,setAttempt]=useState(0)
   const [tab,setTab]=useState<'map'|'tables'>('map')
   const [focus,setFocus]=useState(initialFocus)
-  const [kind,setKind]=useState<KindFilter>(initialFocus?'all':'issue')
+  const [kind,setKind]=useState<KindFilter>(tasks?'pending':initialFocus?'all':'issue')
   const [mode,setMode]=useState<0|1>(1)
   const [query,setQuery]=useState('')
   const [limit,setLimit]=useState(24)
@@ -219,9 +242,13 @@ export default function StreetReviewDialog({focus: initialFocus,onClose,onField,
   const status=selected?.status?.replace(/^(?:超過|等於|低於) 4°｜/, '')
   const showReport=selected && onReport && selected.kind!=='camera' && selected.position!=='相機位置' &&
     inRoutingBounds(selected.coordinate,pilotRoutingBounds)
+  const task:ContributionTask | undefined = selected?.kind === 'pending' || selected?.kind === 'near'
+    ? {name:selected.name, reference:selected.id,kind:selected.kind==='pending'?'photo':'width'} : undefined
+  const update = task && reports.find(report => report.message.startsWith(`點位 ${task.reference}｜`) &&
+    (task.kind==='photo' ? !!report.photoUrl : report.measurements?.widthCm!=null))
   return <dialog ref={dialog} className="street-review" data-context={!!focus} aria-labelledby="street-review-title" onCancel={event=>{event.preventDefault();onClose()}}>
-    <header className="street-review-head"><div><h1 id="street-review-title">臺大校園街景</h1>
-      <p>街景是拍攝當時的參考。點位只代表畫面觀察或單點量測，整段路的通行條件仍需確認。</p></div>
+    <header className="street-review-head"><div><h1 id="street-review-title">{tasks?'幫忙補校園路況':'臺大校園街景'}</h1>
+      <p>{tasks?'從待現勘工作表選一個你會經過的點，補上照片或量測。':'街景是拍攝當時的參考。點位只代表畫面觀察或單點量測，整段路的通行條件仍需確認。'}</p></div>
       <button type="button" className="icon-button" aria-label="關閉校園街景" onClick={onClose}><X aria-hidden="true" size={22}/></button>
     </header>
     <nav className="street-review-tabs" aria-label="街景資料檢視">
@@ -263,12 +290,16 @@ export default function StreetReviewDialog({focus: initialFocus,onClose,onField,
               <FieldSlopeReading point={field} />
               <details><summary>這筆工作表的紀錄</summary><p>{selected.note}</p></details>
             </> : selected.note&&<p>{selected.note}</p>}
+            {field?.photos.length ? <PhotoGallery key={field.id} photos={field.photos} /> : null}
+            <StreetImage key={selected.id} links={selected.links} />
+            {data.index.tables.filter(item=>item.id===selected.table).map(item=><WorkbookImages key={selected.id} sheet={item.title} row={selected.row} book={books[item.book]} />)}
             {selected.check&&<p>{selected.check}</p>}
             <p>{[selected.id,selected.roads,selected.reference].filter(Boolean).join(' · ')}</p>
             <div className="street-review-links">{selected.links.map((url,i)=><a className="button secondary" key={url} href={url} target="_blank" rel="noreferrer">
               {url.includes('mapillary.com')?'開啟 Mapillary':url.includes('google')||url.includes('goo.gl')?'開啟 Google 街景':`查看影像來源 ${i+1}`}<ExternalLink size={15} aria-hidden="true"/></a>)}
             {field && onField && <button type="button" className="button secondary" onClick={()=>onField(field.id)}><Camera size={16} aria-hidden="true"/>查看現場照片與量測</button>}
-            {showReport && <button type="button" className="button secondary" onClick={()=>onReport(selected.coordinate)}><MessageSquare size={16} aria-hidden="true"/>回報附近路況</button>}
+            {showReport && <button type="button" className="button secondary" onClick={()=>onReport(selected.coordinate,task)}><MessageSquare size={16} aria-hidden="true"/>{task?.kind==='photo'?'補這一點的近照':task?.kind==='width'?'補這一點的淨寬':'回報附近路況'}</button>}
+            {update && onViewReport && <button type="button" className="button secondary" onClick={()=>onViewReport(update.segmentId)}>查看使用者補充</button>}
             <button className="button secondary" onClick={()=>{setSelectedRow(selected);setTab('tables')}}>對照原表</button></div>
           </div>}
           <p role="status">{points.length.toLocaleString()} 筆點位</p>

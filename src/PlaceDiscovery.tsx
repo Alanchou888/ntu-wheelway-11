@@ -11,6 +11,7 @@ import type {FieldObservation} from './field-observations'
 import {BoyaFloorPlan,boyaFloorPointIds} from './BoyaFloorPlan'
 import PhotoGallery from './PhotoGallery'
 import {FieldSlopeReading,GradeReading,SlopeGuide} from './SlopeReference'
+import {campusExample} from './campus-showcase'
 import './place-discovery.css'
 
 const categoryIcons:Record<CatalogCategory,LucideIcon>={building:Building2,toilet:Toilet,elevator:ArrowUpDown,water:Droplets,rest:Armchair,ramp:ArrowUpRight,landmark:MapPin,field:Camera}
@@ -129,7 +130,7 @@ export function PlaceList({catalog,results,category,title,onChoose,onBack,loadin
   </section>
 }
 
-export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPlanEndpoint,onChoose,onStreetReview,onNearbyReport,shareUrl,backLabel='返回地圖資訊'}:{place:CatalogPlace;catalog:PlaceCatalog;entrances:Entrance[];mode:Mode;onClose:()=>void;onEndpoint:(action:'from'|'to')=>void;onPlanEndpoint?:(action:'from'|'to')=>void;onChoose:(place:CatalogPlace)=>void;onStreetReview?:()=>void;onNearbyReport?:()=>void;shareUrl:string;backLabel?:string}){
+export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPlanEndpoint,onChoose,onStreetReview,onNearbyReport,showExample,shareUrl,backLabel='返回地圖資訊'}:{place:CatalogPlace;catalog:PlaceCatalog;entrances:Entrance[];mode:Mode;onClose:()=>void;onEndpoint:(action:'from'|'to')=>void;onPlanEndpoint?:(action:'from'|'to')=>void;onChoose:(place:CatalogPlace)=>void;onStreetReview?:()=>void;onNearbyReport?:()=>void;showExample?:boolean;shareUrl:string;backLabel?:string}){
   const [copy,setCopy]=useState('')
   const [fallback,setFallback]=useState(false)
   const heading=useRef<HTMLHeadingElement>(null)
@@ -138,6 +139,7 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
   const inPilot = inRoutingBounds(place.coordinate,pilotRoutingBounds)
   const planHere = inPilot && canPlanToPlace(place) ? onPlanEndpoint : undefined
   const cityPlace = isTaipeiCityPlace(place)
+  const example = campusExample(place)
   const googleMapsQuery = cityPlace && place.category !== 'landmark'
     ? `${place.coordinate[1]},${place.coordinate[0]}`
     : ['building', 'landmark'].includes(place.category)
@@ -160,7 +162,7 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
   const shareStatus=<>{copy&&<p className="place-copy-status" role="status">{copy}</p>}{fallback&&<input className="copy-fallback" aria-label="地點連結" readOnly value={shareUrl} onFocus={event=>event.target.select()}/>}</>
   const placeActions=(onStreetReview||onNearbyReport)&&<div className="place-evidence-actions">
     {onStreetReview&&<button type="button" className="button secondary" onClick={onStreetReview} aria-haspopup="dialog"><Camera size={16} aria-hidden="true"/>查看附近街景</button>}
-    {onNearbyReport&&<button type="button" className="button secondary" onClick={onNearbyReport} aria-haspopup="dialog"><MessageSquare size={16} aria-hidden="true"/>回報附近路況</button>}
+    {onNearbyReport&&<button type="button" className="button secondary" onClick={onNearbyReport} aria-haspopup="dialog"><MessageSquare size={16} aria-hidden="true"/>{place.category === 'building' ? '補入口資訊' : '回報附近路況'}</button>}
   </div>
   if(field) return <article className="place-card field-card">
     <div className="place-card-top">
@@ -211,6 +213,16 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
     </div>
     {shareStatus}
     {cityPlace && !inPilot && <p className="place-card-subtitle">此地點在公館至大安森林公園的路線試算區之外。</p>}
+    {example && <details className="campus-showcase" open={showExample || undefined}>
+      <summary>展示資料 · {example.title}</summary>
+      <p><strong>模擬情境</strong>，數字只供操作展示，請依現場資料判斷通行。</p>
+      <p>{example.note}</p>
+      {(example.width !== undefined || example.grade !== undefined || example.step !== undefined) && <dl className="place-facts">
+        {example.width !== undefined && <div><dt>模擬淨寬</dt><dd>{example.width} 公分</dd></div>}
+        {example.grade !== undefined && <div><dt>模擬坡度</dt><dd><GradeReading grade={example.grade} /></dd></div>}
+        {example.step !== undefined && <div><dt>模擬階差</dt><dd>{example.step} 公分</dd></div>}
+      </dl>}
+    </details>}
     {buildingFields.length>0&&<section className="place-nearby place-building-access">
       <h2>入口與館內通行</h2>
       {buildingFields.map(({point,destination})=><button key={point.id} type="button" onClick={()=>onChoose(destination)}>
@@ -235,7 +247,7 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
       {place.slopePercent!==null&&<div><dt>圖資坡度</dt><dd><GradeReading grade={place.slopePercent} /></dd></div>}
     </dl>
     {place.slopePercent!==null&&<SlopeGuide />}
-    {place.routePlaceId&&<section className="place-entrances"><h2>{mode==='demo'?'試走起終點':'路線入口'}</h2>{entrances.length?<ul>{entrances.map(entrance=><li key={entrance.id}><MapPin size={17}/><div><strong>{entrance.name}</strong><p>{entrance.source}</p>{entrance.verifiedAt&&<small>查核日期 {formatDate(entrance.verifiedAt)}</small>}</div></li>)}</ul>:<p>目前沒有符合條件的路線位置。</p>}</section>}
+    {place.routePlaceId&&<section className="place-entrances"><h2>{mode==='demo'?'先前記錄的位置':'路線入口'}</h2>{entrances.length?<ul>{entrances.map(entrance=><li key={entrance.id}><MapPin size={17}/><div><strong>{entrance.name}</strong><p>{entrance.source}</p>{entrance.verifiedAt&&<small>查核日期 {formatDate(entrance.verifiedAt)}</small>}</div></li>)}</ul>:<p>目前沒有符合條件的路線位置。</p>}</section>}
     {place.photos.length>0&&<section className="place-photo-section"><h2>地點照片</h2><PhotoGallery photos={place.photos}/></section>}
     {nearby.length>0&&<section className="place-nearby"><h2>附近設施<span>直線 250 m 內</span></h2>{nearby.map(({candidate,offsetM})=><button key={candidate.id} onClick={()=>onChoose(candidate)}><PlaceIcon category={candidate.category} size={18}/><span>{candidate.name}<small>直線 {formatDistance(offsetM)}</small></span><ChevronRight size={16}/></button>)}</section>}
     <details className="field-source">

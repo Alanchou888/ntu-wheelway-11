@@ -38,7 +38,7 @@ export function SavedRoutes({ favorites, allRoutes, onOpen, onRemove, onUndo, ca
         return <li key={favorite.key}>
           <div className="favorite-heading"><Bookmark size={21} aria-hidden="true" /><h2>{route?.name ?? favorite.name}</h2></div>
           {route ? <p>{route.originEntrance.name} → {route.destinationEntrance.name}</p> : planned
-            ? <p>規劃路線 · 依目前路網重新計算</p> : <p className="favorite-unavailable">這是舊版路線，請從地圖的示範路線重新選擇。</p>}
+            ? <p>規劃路線 · 依目前路網重新計算</p> : <p className="favorite-unavailable">這是舊版路線，請返回地圖重新規劃。</p>}
           <div className="favorite-actions">
             {(route || planned) && <button className="button primary" onClick={() => onOpen(favorite)}>開啟路線<ArrowRight size={16} aria-hidden="true" /></button>}
             <button className="button plain" onClick={() => onRemove(favorite.key)} aria-label={`移除收藏，${favorite.name}`}><Trash2 size={16} aria-hidden="true" />移除收藏</button>
@@ -55,13 +55,13 @@ export function HelpPage({ onDemo, onPlan, onSources }: { onDemo: () => void; on
       <h1 id="panel-heading" tabIndex={-1}>使用指南</h1>
       <ol className="help-steps mvp-help-steps">
         <li><strong>自己選起終點</strong><p>搜尋地點或在校園地圖上選兩點，查看沿公開道路和步道算出的路線。</p></li>
-        <li><strong>打開示範路線</strong><p>去程從總圖前廣場到博雅西側，回程由博雅西側回到總圖。</p></li>
+        <li><strong>查看館舍入口</strong><p>從地圖的建物卡查看入口紀錄。也可以補上照片、門寬或入口方向。</p></li>
         <li><strong>查看沿途注意</strong><p>從路線或地圖點開坡道、路面和狹窄處，看試走觀察、照片與量測。</p></li>
         <li><strong>查找附近設施</strong><p>地圖上方可快速找坡道、廁所和電梯。從地點或路段卡可查看附近街景。</p></li>
       </ol>
       <div className="route-secondary-actions">
         <button className="button primary" onClick={onPlan}>規劃新路線<ArrowRight size={17} aria-hidden="true" /></button>
-        <button className="button secondary" onClick={onDemo}>看示範路線</button>
+        <button className="button secondary" onClick={onDemo}>返回校園地圖</button>
       </div>
       <SlopeGuide />
       <details className="mvp-help-details">
@@ -83,6 +83,6 @@ export function UnavailableRoute({ problem, onCompare, onRoute }: { problem: 'ro
   return <div className="empty-state unavailable-route"><Info size={35} aria-hidden="true" />
     <h1 id="panel-heading" tabIndex={-1}>{problem === 'route' ? '找不到這條路線' : '找不到這個路段'}</h1>
     {problem === 'segment' && <button className="button primary wide" onClick={onRoute}>查看整條路線</button>}
-    <button className="button secondary wide" onClick={onCompare}>查看示範路線</button>
+    <button className="button secondary wide" onClick={onCompare}>返回校園地圖</button>
   </div>
 }

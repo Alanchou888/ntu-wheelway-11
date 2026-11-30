@@ -152,6 +152,7 @@ interface Props {
   onBack: () => void; onCopy: () => void; onSave: () => void; onReport: (segmentId: string) => void
   onReportLeg: (leg: PlannedLeg, field?: RequestedMeasurement) => void
   onStreetReview: (leg: PlannedLeg) => void
+  onRouteEvidence: (route: PlannedRoute) => void
   onRetry: () => void; onDraft: () => void; preview?: ReactNode
 }
 
@@ -188,6 +189,11 @@ export default function PlannerPanel(props: Props) {
         {result.access.some(access => access.offsetM >= 2) && <p className="planner-source-note">距離從地圖上的路網接入點起算。</p>}
         <RouteCards routes={result.routes} selected={selected} onChoose={props.onCandidate} />
         <h2>沿途路況</h2>
+        {selected.reports.length>0 && <ul className="planner-reports" aria-label="沿途近期路況">
+          {selected.reports.slice(0,3).map(report=><li key={report.id}><button type="button" onClick={()=>props.onReport(report.segmentId)}>
+            <strong>{reportSummary(report)}</strong><span>{report.message}</span>
+          </button></li>)}
+        </ul>}
         <dl className="planner-route-metrics">
           <div><dt>圖資已標最大坡度</dt><dd><GradeReading grade={selected.markedSlopeMax} /></dd></div>
           <div><dt>已標最窄路寬</dt><dd>{selected.markedWidthMin === null ? '未知' : `${selected.markedWidthMin} m`}</dd></div>
@@ -199,6 +205,9 @@ export default function PlannerPanel(props: Props) {
           {selected.teamM > 0 && <p>約 {formatDistance(selected.teamM)} 與團隊試走線重疊。</p>}
           {props.reportsNote && <p>{props.reportsNote}</p>}
         </div>
+        {selected.coordinates.some(inStreetReviewArea) && <div className="place-evidence-actions">
+          <button type="button" className="button secondary" onClick={()=>props.onRouteEvidence(selected)} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />查看整條路線的街景</button>
+        </div>}
         {selected.fieldPointIds.length > 0 && <details className="planner-details">
           <summary><span><Camera size={16} aria-hidden="true" />沿途實勘點與照片（{selected.fieldPointIds.length}）</span><ChevronDown size={15} aria-hidden="true" /></summary>
           <p className="planner-source-note">這些實勘點在路線附近，點開可看現場量測和照片。</p>

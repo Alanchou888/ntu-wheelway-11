@@ -194,6 +194,11 @@
   width: 24px; height: 25px; border-radius: 6px; color: #234967; background: #f3f8fc;
 }
 .mvp .campus-building-shape.leaflet-interactive:hover { fill-opacity: .17; stroke-opacity: .65; }
+.campus-home-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.campus-home-actions .button { min-height: 44px; }
+.campus-showcase { border: 1px solid #c9ad78; border-radius: 8px; background: #fff8e8; padding: 5px 12px; margin: 12px 0; }
+.campus-showcase summary { min-height: 44px; align-content: center; color: #634518; }
+.campus-showcase p { margin: 7px 0; font-size: 13px; }
 .mvp .catalog-map-marker:focus-visible > span { outline: 2px solid #153855; outline-offset: 2px; }
 .mvp .field-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); list-style: none; gap: 7px 10px; margin: 6px 0 0; padding: 0; }
 .mvp .field-legend li { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: 12px; line-height: 1.4; }

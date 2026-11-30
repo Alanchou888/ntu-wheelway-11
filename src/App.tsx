@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Bookmark, BookOpen, Camera, ChevronDown, ChevronRight, Copy, Info, LoaderCircle, Map as MapIcon, MessageSquare, Printer, Route as RouteIcon, TriangleAlert, X } from 'lucide-react'
-import CampusMap, { colors } from './CampusMap'
+import CampusMap from './CampusMap'
 import type { Campus, CatalogCategory, CatalogPlace, Coordinate, Entrance, NavigationState, Route, Segment } from './types'
 import { buildWalkedRoutes, walkedDistanceLabel } from './walked-routes'
 import { formatDate, formatDistance, fromHash, lineDistance, lineMidpoint } from './routes'
@@ -40,6 +40,8 @@ import { useRoutingNetwork } from './useRoutingNetwork'
 import { conditionDataReady, validateReportPoint } from './road-conditions'
 import { inStreetReviewArea } from './street-evidence'
 import type { StreetReviewFocus } from './street-evidence'
+import { campusExample } from './campus-showcase'
+import type { ContributionTask } from './Community'
 import './product.css'
 import './campus-design.css'
 import './route-experience.css'
@@ -55,33 +57,38 @@ const navItems = [
   { screen: 'help', label: '說明', icon: BookOpen },
 ] as const
 const emptyPlans: PlannedRoute[] = []
+const emptyWalkedRoutes: Route[] = []
+const contributionKey='wheelway-pending-contribution'
+function pendingContribution(): CommunityIntent | undefined {
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(contributionKey)??'null')
+    if (saved?.expires>Date.now() && saved.intent?.task &&
+      ['photo','width','entrance'].includes(saved.intent.task.kind) &&
+      typeof saved.intent.task.name==='string' && Array.isArray(saved.intent.coordinate) &&
+      saved.intent.coordinate.length===2 && saved.intent.coordinate.every(Number.isFinite)) return saved.intent
+  } catch {}
+}
 
 function defaultSheetSize(state: NavigationState): SheetSize {
   if (!state.placeId && state.category === 'field') return 'full'
   return state.screen === 'compare' && !state.placeId && !state.category ? 'map' : 'half'
 }
 
-function DemoRoutePicker({ routes, onOpen, headingId, onPlan }: { routes: Route[]; onOpen: (route: Route) => void; headingId: string; onPlan: () => void }) {
+function CampusHome({ headingId, onPlan, onBrowse, onTasks, onExamples }: {
+  headingId: string; onPlan: () => void; onBrowse: () => void; onTasks: () => void; onExamples?: () => void
+}) {
   return <section className="direction-picker" aria-labelledby={headingId}>
     <div className="demo-route-heading">
       <div className="demo-heading-text"><RouteIcon size={20} aria-hidden="true" />
-        <div><h1 id={headingId} tabIndex={-1}>示範路線</h1><p>第 11 組試走紀錄</p></div>
+        <div><h1 id={headingId} tabIndex={-1}>臺大校園找路</h1><p>找館舍、入口與沿途路況</p></div>
       </div>
-      <button className="button primary planner-start" type="button" onClick={onPlan}>規劃新路線<ArrowRight size={14} aria-hidden="true" /></button>
+      <button className="button primary planner-start" type="button" onClick={onPlan}>規劃路線<ArrowRight size={14} aria-hidden="true" /></button>
     </div>
-    <ul className="walked-route-picker">
-      {routes.map(route => {
-        const [direction, endpoints] = route.name.split('｜')
-        return <li key={route.id}><button onClick={() => onOpen(route)} aria-label={`查看${route.name}`}>
-          <span className="walked-picker-line" style={{ backgroundColor: colors[route.id as keyof typeof colors] ?? colors.survey }} aria-hidden="true" />
-          <span><strong>{direction}</strong>
-            {endpoints && <span>{endpoints}</span>}
-            <small>{walkedDistanceLabel(route).replace('圖上估算', '')}</small>
-          </span>
-          <ChevronRight className="demo-route-chevron" size={16} aria-hidden="true" />
-        </button></li>
-      })}
-    </ul>
+    <div className="campus-home-actions">
+      <button className="button secondary" onClick={onBrowse}><MapIcon size={16} aria-hidden="true" />校園建物</button>
+      <button className="button secondary" onClick={onTasks} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />幫忙補路況</button>
+      {onExamples && <button className="button plain" onClick={onExamples}>查看展示資料</button>}
+    </div>
   </section>
 }
 
@@ -166,7 +173,7 @@ export default function App() {
   const [placeFeedback, setPlaceFeedback] = useState('')
   const [placeGroup, setPlaceGroup] = useState<{ ids: string[]; title: string; category: 'field' | 'building' }>()
   const [showSources, setShowSources] = useState(false)
-  const [streetReview,setStreetReview]=useState<{focus?: StreetReviewFocus} | undefined>(
+  const [streetReview,setStreetReview]=useState<{focus?: StreetReviewFocus; tasks?: boolean} | undefined>(
     ()=>new URLSearchParams(window.location.search).has('street-review') ? {} : undefined)
   const streetReviewTrigger=useRef<HTMLElement | null>(null)
   const [copyMessage, setCopyMessage] = useState('')
@@ -175,8 +182,10 @@ export default function App() {
   const [favoriteMessage, setFavoriteMessage] = useState('')
   const [undoFavorites, setUndoFavorites] = useState<Favorite[] | null>(null)
   const [sheetSize, setSheetSize] = useState<SheetSize>(() => defaultSheetSize(state))
-  const [communityOpen, setCommunityOpen] = useState(false)
-  const [communityIntent, setCommunityIntent] = useState<CommunityIntent>({ segmentId: '' })
+  const [pendingTask] = useState(pendingContribution)
+  const [communityOpen, setCommunityOpen] = useState(!!pendingTask)
+  const [communityIntent, setCommunityIntent] = useState<CommunityIntent>(pendingTask ?? { segmentId: '' })
+  useEffect(()=>{try{sessionStorage.removeItem(contributionKey)}catch{}},[])
   const [communityPicking, setCommunityPicking] = useState(false)
   const [communityPickError, setCommunityPickError] = useState('')
   const reportSheet = useRef<SheetSize>('half')
@@ -442,10 +451,10 @@ export default function App() {
       requestAnimationFrame(() => panelRef.current?.querySelector<HTMLButtonElement>('.sheet-collapsed .tour-play')?.focus({ preventScroll: true }))
     }
   }
-  const openStreetReview = (focus?: StreetReviewFocus) => {
+  const openStreetReview = (focus?: StreetReviewFocus, tasks = false) => {
     tour.pause()
     streetReviewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    setStreetReview({ focus })
+    setStreetReview({ focus, tasks })
   }
   const closeStreetReview = (restoreFocus = true) => {
     setStreetReview(undefined)
@@ -460,9 +469,9 @@ export default function App() {
       target?.focus({ preventScroll: true })
     })
   }
-  const openCommunity = (segmentId = '', coordinate?: Coordinate | null, compose = false, measurement?: RequestedMeasurement) => {
+  const openCommunity = (segmentId = '', coordinate?: Coordinate | null, compose = false, measurement?: RequestedMeasurement, task?: ContributionTask) => {
     tour.pause()
-    setCommunityIntent({ segmentId, coordinate, compose, measurement })
+    setCommunityIntent({ segmentId, coordinate, compose, measurement, task })
     setCommunityOpen(true)
   }
   const openPlannedReport = (leg: PlannedLeg, measurement?: RequestedMeasurement) =>
@@ -491,7 +500,7 @@ export default function App() {
     const match = reportRoads && routing.network && inRoutingBounds(point, routing.network.bounds) && nearestReportRoad(point, reportRoads.values())
     if (!match) { setCommunityPickError('附近找不到可標記的道路。請試著點更靠近步道的位置。'); return }
     finishCommunityPick()
-    openCommunity(match.road.id, match.coordinate, true)
+    openCommunity(match.road.id, match.coordinate, true, communityIntent.measurement, communityIntent.task)
   }
   const cancelCommunityPick = () => { finishCommunityPick(); setCommunityOpen(true) }
   const inspectCommunitySegment = (id: string, coordinate?: Coordinate | null) => {
@@ -582,6 +591,10 @@ export default function App() {
     (state.category === 'building' ? '校園建物' : state.category ? categoryLabels[state.category] : '臺北市地點')
   const planReportNote = community.truncated ? '社群回報只載入部分，沿途可能還有其他路況。'
     : !conditionDataReady(community.fetchedAt, community.error, community.now) ? '目前未能取得完整的近期社群路況。' : ''
+  const exampleIds = catalog?.places.filter(campusExample).map(place => place.id) ?? []
+  const renderHome = (headingId: string) => <CampusHome headingId={headingId} onPlan={startPlanning}
+    onBrowse={() => chooseCategory('building')} onTasks={() => openStreetReview(undefined, true)}
+    onExamples={exampleIds.length ? () => choosePlaceGroup(exampleIds, 'building', '校園展示資料') : undefined} />
   const collapsed = discovering
     ? <div className="sheet-route-summary"><div><strong>{selectedPlace?.name ?? placesTitle}</strong></div><button onClick={() => setSheetSize('half')}>查看資訊</button></div>
     : planning ? plannerPicking
@@ -589,7 +602,7 @@ export default function App() {
       : plannedTour && tour.engaged
         ? <RouteExplorer route={plannedTour} tour={tour} compact onInspect={segment => selectPlannedLeg(segment.id, true)} />
         : <div className="sheet-route-summary"><div><strong>{planned ? `${formatDistance(planned.distanceM)} · 約 ${planned.estimateMinutes} 分鐘` : '路線規劃'}</strong></div><button onClick={() => setSheetSize('half')}>查看規劃</button></div>
-    : state.screen === 'compare' ? <DemoRoutePicker routes={routes} onOpen={openRoute} headingId="demo-mobile-heading" onPlan={startPlanning} />
+    : state.screen === 'compare' ? renderHome('demo-mobile-heading')
     : tourRoute && tour.engaged ? <RouteExplorer route={tourRoute} tour={tour} compact onInspect={inspectTourSegment} />
     : <div className="sheet-route-summary"><div><strong>{selected?.name ?? '路線'}</strong></div><button onClick={() => setSheetSize('half')}>查看路線</button></div>
 
@@ -618,7 +631,7 @@ export default function App() {
           : loadError && <><TriangleAlert size={32} /><h1>地圖資料暫時無法載入</h1><button className="button primary" onClick={retryCampus}>重新載入</button></>}
       </main>
       : <main className={`workspace route-workspace ${catalog && !planning ? 'has-discovery' : ''}`} data-discovering={discovering} data-has-place={!!selectedPlace} data-sheet={sheetSize} data-screen={state.screen} data-planner-picking={!!plannerPicking || communityPicking}>
-      <MapSheet label={discovering ? '地點資訊' : planning ? '路線規劃' : state.screen === 'compare' ? '示範路線' : '路線資訊'} size={sheetSize} onSize={setSheetSize}
+      <MapSheet label={discovering ? '地點資訊' : planning ? '路線規劃' : state.screen === 'compare' ? '臺大校園找路' : '路線資訊'} size={sheetSize} onSize={setSheetSize}
         showControls={!plannerPicking && !communityPicking && (state.screen !== 'compare' || discovering || sheetSize !== 'map')} mobile={mobile} panelRef={panelRef} collapsed={collapsed}>
         <div className="panel-main" key={state.screen}>
           {placeFeedback && <p className="place-endpoint-feedback" role="status">{placeFeedback}</p>}
@@ -628,7 +641,10 @@ export default function App() {
               onClose={closePlace} backLabel={hasPlaceList ? '返回地點清單' : planning ? '返回規劃路線' : state.screen === 'detail' ? '返回路線' : '返回地圖'}
               onEndpoint={setPlaceEndpoint} onPlanEndpoint={setPlacePlanEndpoint}
               onStreetReview={inStreetReviewArea(selectedPlace.coordinate) ? () => openStreetReview({ name: selectedPlace.name, coordinates: [selectedPlace.coordinate] }) : undefined}
-              onNearbyReport={inRoutingBounds(selectedPlace.coordinate, pilotRoutingBounds) ? () => openCommunity('', selectedPlace.coordinate) : undefined}
+              showExample={placeGroup?.title === '校園展示資料'}
+              onNearbyReport={inRoutingBounds(selectedPlace.coordinate, pilotRoutingBounds) ?
+                () => openCommunity('', selectedPlace.coordinate, false, undefined,
+                  selectedPlace.category === 'building' ? { name: selectedPlace.name, kind: 'entrance' } : undefined) : undefined}
               onChoose={choosePlace} shareUrl={window.location.origin + window.location.pathname + publicHash({ ...state, category: undefined })} />
           </> : state.placeId ? <section className="place-empty">
             <h1 id="place-heading" tabIndex={-1}>{placeData.loading ? '載入地點' : '找不到這個地點'}</h1>
@@ -649,17 +665,18 @@ export default function App() {
               onCandidate={selectPlannedRoute} onLeg={selectPlannedLeg} onField={choosePlaceById}
               onBack={showDirections} onCopy={copyLink} onSave={savePlanned} onReport={openCommunity} onReportLeg={openPlannedReport} onRetry={routing.retry}
               onStreetReview={leg => openStreetReview({ name: leg.name, coordinates: leg.coordinates })}
+              onRouteEvidence={route => openStreetReview({ name: '整條路線的沿途街景', coordinates: route.coordinates })}
               onDraft={() => { tour.pause(); setDraftCoordinate(undefined); setDraftRoute(planned) }}
               preview={plannedTour && <details className="planner-details" onToggle={event => { if (!event.currentTarget.open && sheetSize !== 'map') tour.pause() }}>
                 <summary>路線預演<ChevronDown size={15} aria-hidden="true" /></summary>
                 <RouteExplorer route={plannedTour} tour={tour} onInspect={segment => selectPlannedLeg(segment.id, true)} onStart={startTour} />
               </details>} />
               : resolved.problem ? <UnavailableRoute problem={resolved.problem} onCompare={showDirections} onRoute={() => { if (selected) openRoute(selected) }} />
-              : state.screen === 'compare' ? <DemoRoutePicker routes={routes} onOpen={openRoute} headingId="panel-heading" onPlan={startPlanning} />
+              : state.screen === 'compare' ? renderHome('panel-heading')
               : selected && <>
               <div className="route-heading">
                 <div className="route-heading-tools">
-                  <button className="back-link" onClick={state.screen === 'confirm' ? () => openRoute(selected, state.segmentId) : showDirections}><ArrowLeft size={17} aria-hidden="true" />{state.screen === 'confirm' ? '返回路線' : '全部示範路線'}</button>
+                  <button className="back-link" onClick={state.screen === 'confirm' ? () => openRoute(selected, state.segmentId) : showDirections}><ArrowLeft size={17} aria-hidden="true" />{state.screen === 'confirm' ? '返回路線' : '返回地圖'}</button>
                   <p className="route-distance">{walkedDistanceLabel(selected)}</p>
                 </div>
                 <h1 id="panel-heading" tabIndex={-1}>{state.screen === 'confirm' ? '分享路線' : selected.name}</h1>
@@ -731,7 +748,7 @@ export default function App() {
           requestAnimationFrame(() => document.getElementById('place-heading')?.focus({ preventScroll: true }))
         }}
         onClearRecent={() => { if (clearRecentPlaces()) setRecentPlaces([]); else setPlaceFeedback('此瀏覽器無法清除最近查看。') }} />}
-      <CampusMap campus={campus} routes={routes} selectedId={selected?.id ?? ''} segmentId={activeSegment?.id ?? ''} mode="demo" screen={state.screen}
+      <CampusMap campus={campus} routes={state.screen === 'detail' || state.screen === 'confirm' ? routes : emptyWalkedRoutes} selectedId={selected?.id ?? ''} segmentId={activeSegment?.id ?? ''} mode="demo" screen={state.screen}
         layoutKey={mobile ? sheetSize : 'desktop'} mapTheme={planning ? 'routes' : state.mapTheme} onThemeChange={planning ? undefined : mapTheme => {
           tour.pause(); setPlaceQuery(''); setBrowsingPlaces(false); navigate({ mapTheme, placeId: undefined, category: undefined })
           if (mobile) setSheetSize('map')
@@ -758,13 +775,19 @@ export default function App() {
     <OfflineStatus />
     {showSources && campus && <SourceDialog campus={{ ...campus, sources: [...campus.sources, ...(catalog?.sources.filter(source => !campus.sources.some(existing => existing.id === source.id)) ?? [])] }} onClose={() => setShowSources(false)} />}
     {streetReview && <Suspense fallback={<p className="sr-only" role="status">載入校園街景…</p>}><StreetReviewDialog
-      focus={streetReview.focus} onClose={() => closeStreetReview()}
+      focus={streetReview.focus} tasks={streetReview.tasks} reports={community.reports} onClose={() => closeStreetReview()}
       onField={catalog ? id => { closeStreetReview(false); choosePlaceById(id) } : undefined}
-      onReport={campus ? coordinate => { closeStreetReview(false); openCommunity('', coordinate) } : undefined}
+      onReport={campus ? (coordinate, task) => { closeStreetReview(false); openCommunity('', coordinate, false, task?.kind === 'width' ? 'widthCm' : undefined, task) } : undefined}
+      onViewReport={segmentId => { closeStreetReview(false); openCommunity(segmentId) }}
     /></Suspense>}
     {campus && <CommunityDialog open={communityOpen} onClose={() => setCommunityOpen(false)} data={community}
       segments={reportSegments} practiceSegments={communitySegments} intent={communityIntent}
       mapReady={!!reportRoads} mapError={routing.error} onMapRetry={routing.retry} onMapPick={beginCommunityPick}
+      onSignIn={() => {
+        if (communityIntent.task && communityIntent.coordinate) {
+          try { sessionStorage.setItem(contributionKey, JSON.stringify({intent: communityIntent, expires: Date.now()+30*60_000})) } catch {}
+        }
+      }}
       onInspect={inspectCommunitySegment} onOpenPhoto={tour.pause} />}
     {planning && draftRoute && plan.start && plan.end && <PlannerDraftDialog key={draftRoute.id} route={draftRoute}
       start={plan.start} end={plan.end} activeLegId={plannedLeg?.id} open={plannerPicking !== 'observation'}
