@@ -519,12 +519,20 @@ export default function CampusMap(props: Props) {
       if(!map||!point)return
       const padding=visiblePadding()
       device.session.setFollowing(false)
-      map.setZoom(19,{animate:false})
-      if(padding.usable)map.panInside(latlng(point),{paddingTopLeft:padding.topLeft,paddingBottomRight:padding.bottomRight,animate:false})
-      else map.panTo(latlng(point),{animate:false})
+      if(mapPicking==='report'){
+        map.setView(latlng(point),19,{animate:false})
+        if(padding.usable)map.panBy([
+          (padding.bottomRight[0]-padding.topLeft[0])/2,
+          (padding.bottomRight[1]-padding.topLeft[1])/2,
+        ],{animate:false})
+      }else{
+        map.setZoom(19,{animate:false})
+        if(padding.usable)map.panInside(latlng(point),{paddingTopLeft:padding.topLeft,paddingBottomRight:padding.bottomRight,animate:false})
+        else map.panTo(latlng(point),{animate:false})
+      }
     },300)
     return()=>clearTimeout(timer)
-  },[props.communityFocus,props.layoutKey,props.screen,device.session])
+  },[props.communityFocus,props.layoutKey,props.screen,device.session,mapPicking])
 
   useEffect(() => {
     if (props.discoveryActive || mapPicking || fittedView.current === fitKey || (theme === 'facilities' && !props.catalogPlaces)) return
