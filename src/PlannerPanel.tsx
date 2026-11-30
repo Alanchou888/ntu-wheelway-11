@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowDownUp, ArrowLeft, Bookmark, Camera, ChevronDown, Copy, List, MapPin, Ruler, X } from 'lucide-react'
 import { fieldObservation } from './field-observations'
@@ -95,6 +95,8 @@ function RouteCards({ routes, selected, onChoose }: {
       const notes = [
         route.roughM >= 1 && `約 ${formatDistance(route.roughM)} 有不平路面標記`,
         route.reports.length > 0 && `${route.reports.length} 則近期回報`,
+        route.teamM >= 1 && `約 ${formatDistance(route.teamM)} 與試走線重疊`,
+        route.fieldPointIds.length > 0 && `附近 ${route.fieldPointIds.length} 處實勘點`,
       ].filter(Boolean)
       return <li key={route.id}>
         <button type="button" aria-pressed={route.id === selected.id} onClick={() => onChoose(route.id)}>
@@ -163,6 +165,7 @@ function LegDetails({ leg, travelRole, onReport, onReportLeg, onStreetReview }: 
 }
 
 interface Props {
+  mobile: boolean
   travelRole: TravelRole; onTravelRole: (role: TravelRole) => void
   plan: PlanRequest; result?: PlanningResult; selected?: PlannedRoute; activeLeg?: PlannedLeg
   network?: RoutingNetwork; networkError: boolean; places: CatalogPlace[]
@@ -180,6 +183,21 @@ interface Props {
 
 export default function PlannerPanel(props: Props) {
   const { plan, network, result, selected, activeLeg, travelRole } = props
+  const settingsId = useId()
+  const resultHeading = useRef<HTMLHeadingElement>(null)
+  const endpointKey = `${plan.start?.coordinate}|${plan.end?.coordinate}`
+  const [editingEndpoints, setEditingEndpoints] = useState<string>()
+  const mobileResults = props.mobile && !!selected && result?.status === 'ok'
+  const compact = mobileResults && editingEndpoints !== endpointKey
+  const previousCompact = useRef(compact)
+  useEffect(() => {
+    if (compact && !previousCompact.current) {
+      resultHeading.current?.closest('.panel-main')?.scrollTo({ top: 0 })
+      resultHeading.current?.focus({ preventScroll: true })
+    }
+    previousCompact.current = compact
+  }, [compact])
+  const routeNumber = selected && result?.status === 'ok' ? result.routes.indexOf(selected) + 1 : 0
   const legIndex = activeLeg && selected ? selected.legs.indexOf(activeLeg) : -1
   const requests = useMemo(() => selected ? routeMeasurementRequests(selected.legs) : [], [selected])
   const showcase = useMemo(() => selected ? routeShowcase(selected) : undefined, [selected])
@@ -188,9 +206,15 @@ export default function PlannerPanel(props: Props) {
   const hasCampusStreetReview = selected?.coordinates.some(inStreetReviewArea)
   const bounds = network?.bounds ?? pilotRoutingBounds
   const places = useMemo(() => props.places.filter(place => canPlanToPlace(place) && inRoutingBounds(place.coordinate,bounds)), [props.places,bounds])
-  return <section className="planner-panel" aria-labelledby="panel-heading">
-    <button className="back-link" type="button" onClick={props.onBack}><ArrowLeft size={16} aria-hidden="true" />返回地圖</button>
-    <h1 id="panel-heading" tabIndex={-1}>路線規劃</h1>
+  return <section className={compact ? 'planner-panel planner-compact' : 'planner-panel'} aria-labelledby="panel-heading">
+    {!mobileResults && <button className="back-link" type="button" onClick={props.onBack}><ArrowLeft size={16} aria-hidden="true" />返回地圖</button>}
+    <h1 id="panel-heading" ref={resultHeading} tabIndex={-1}>{mobileResults ? '規劃結果' : '路線規劃'}</h1>
+    {mobileResults && <button className="planner-settings-toggle" type="button"
+      aria-expanded={!compact} aria-controls={settingsId} onClick={() => setEditingEndpoints(compact ? endpointKey : undefined)}>
+      <span title={`${plan.start?.name} → ${plan.end?.name}`}>{plan.start?.name} → {plan.end?.name}</span>
+      <strong>{compact ? '修改' : '收合'}</strong>
+    </button>}
+    <div id={settingsId} hidden={compact}>
     <p className="planner-source-note">試算區涵蓋公館、臺大到大安森林公園一帶。</p>
     <div className="planner-endpoints">
       {(['start', 'end'] as const).map(slot => <EndpointField key={slot}
@@ -209,14 +233,30 @@ export default function PlannerPanel(props: Props) {
         {Object.entries(planningPreferences).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
     </label>
+    </div>
     {props.networkError ? <div className="planner-message" role="alert">
       <p>路網資料暫時無法載入。地圖與原有試走路線仍可查看。</p>
       <button type="button" className="button secondary" onClick={props.onRetry}>重新載入路網</button>
     </div> : !network ? <p className="planner-message" role="status">載入步行路網中…</p> : !result
       ? <p className="planner-message">選好起終點後，地圖會自動算出路線。</p>
       : result.status !== 'ok' ? <p className="planner-message" role="alert">{failures[result.status]}</p> : selected && <>
-        <h2>規劃結果</h2>
-        <RouteCards routes={result.routes} selected={selected} onChoose={props.onCandidate} />
+        {mobileResults ? <>
+          <div className="planner-current-route" aria-live="polite">
+            <div><strong>路線 {routeNumber}</strong><span><strong>{formatDistance(selected.distanceM)}</strong> 約 {selected.estimateMinutes} 分鐘</span></div>
+            {selected.reports.length > 0 ? <p>{selected.reports.length} 則近期路況回報</p>
+              : selected.roughM >= 1 ? <p>約 {formatDistance(selected.roughM)} 有不平路面標記</p>
+              : selected.fieldPointIds.length > 0 ? <p>附近 {selected.fieldPointIds.length} 處實勘點
+                {selected.teamM >= 1 && ` · 約 ${formatDistance(selected.teamM)} 與試走線重疊`}</p>
+              : selected.teamM >= 1 ? <p>約 {formatDistance(selected.teamM)} 與試走線重疊</p> : null}
+          </div>
+          {result.routes.length > 1 && <details className="planner-details planner-compare">
+            <summary><span><List size={16} aria-hidden="true" />比較 {result.routes.length} 條路線</span><ChevronDown size={15} aria-hidden="true" /></summary>
+            <RouteCards routes={result.routes} selected={selected} onChoose={props.onCandidate} />
+          </details>}
+        </> : <>
+          <h2>規劃結果</h2>
+          <RouteCards routes={result.routes} selected={selected} onChoose={props.onCandidate} />
+        </>}
         <h2>沿途路況</h2>
         {selected.reports.length>0 && <ul className="planner-reports" aria-label="沿途近期路況">
           {selected.reports.slice(0,3).map(report=><li key={report.id}><button type="button" onClick={()=>props.onReport(report.segmentId)}>

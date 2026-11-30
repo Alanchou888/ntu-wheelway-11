@@ -138,6 +138,7 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
   const field=fieldObservation(place.id)
   const inPilot = inRoutingBounds(place.coordinate,pilotRoutingBounds)
   const planHere = inPilot && canPlanToPlace(place) ? onPlanEndpoint : undefined
+  const plannedEntrance = planHere ? entrances[0] : undefined
   const cityPlace = isTaipeiCityPlace(place)
   const example = campusExample(place)
   const googleMapsQuery = cityPlace && place.category !== 'landmark'
@@ -204,13 +205,19 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
     <h1 id="place-heading" ref={heading} tabIndex={-1}>{place.name}</h1>
     <p className="place-card-subtitle">{[categoryLabels[place.category], isOfficialCampusPlace(place)?'臺大校方圖資':null, place.campusCode].filter(Boolean).join(' · ')}</p>
     <div className={`place-card-actions ${planHere || place.routePlaceId?'':'share-only'}`}>
-      {planHere ? <><button className="button primary" onClick={()=>planHere('to')}><ArrowRight size={17} aria-hidden="true"/>設為終點</button>
+      {planHere ? <><button className="button primary" onClick={()=>planHere('to')}><ArrowRight size={17} aria-hidden="true"/>{plannedEntrance ? `前往${plannedEntrance.name}` : '設為終點'}</button>
         <button className="button secondary" onClick={()=>planHere('from')}><MapPin size={17} aria-hidden="true"/>設為起點</button></>
         : place.routePlaceId && <><button className="button primary" onClick={()=>onEndpoint('to')}><ArrowRight size={17} aria-hidden="true"/>前往這裡</button>
           <button className="button secondary" onClick={()=>onEndpoint('from')}><MapPin size={17} aria-hidden="true"/>從這裡出發</button></>}
       <button className="place-share" onClick={share}><Copy size={17} aria-hidden="true"/>分享</button>
     </div>
     {shareStatus}
+    {buildingFields.length>0&&<section className="place-nearby place-building-access">
+      <h2>入口與館內通行</h2>
+      {buildingFields.map(({point,destination})=><button key={point.id} type="button" onClick={()=>onChoose(destination)}>
+        <FieldSymbol kind={point.kind} /><span><strong>{point.name}</strong><FieldSummary point={point} /></span><ChevronRight size={16} aria-hidden="true"/>
+      </button>)}
+    </section>}
     {cityPlace && !inPilot && <p className="place-card-subtitle">此地點在公館至大安森林公園的路線試算區之外。</p>}
     {example && <details className="campus-showcase" open={showExample || undefined}>
       <summary>展示資料 · {example.title}</summary>
@@ -221,12 +228,6 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
         {example.step !== undefined && <div><dt>階差</dt><dd>{example.step} 公分</dd></div>}
       </dl>}
     </details>}
-    {buildingFields.length>0&&<section className="place-nearby place-building-access">
-      <h2>入口與館內通行</h2>
-      {buildingFields.map(({point,destination})=><button key={point.id} type="button" onClick={()=>onChoose(destination)}>
-        <FieldSymbol kind={point.kind} /><span><strong>{point.name}</strong><FieldSummary point={point} /></span><ChevronRight size={16} aria-hidden="true"/>
-      </button>)}
-    </section>}
     {placeActions}
     {googleMapsQuery && <a className="place-external-map" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(googleMapsQuery)}`} target="_blank" rel="noreferrer">
       <MapPin size={17} aria-hidden="true" />在 Google 地圖查看<ArrowUpRight size={15} aria-hidden="true" />

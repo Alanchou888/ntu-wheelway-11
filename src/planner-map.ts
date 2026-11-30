@@ -17,6 +17,10 @@ export interface PlannerMapOverlay {
 }
 
 const latlng = ([x, y]: Coordinate): L.LatLngTuple => [y, x]
+const edgeKey = (a: Coordinate, b: Coordinate) => {
+  const ends = [a.join(','), b.join(',')].sort()
+  return ends.join('|')
+}
 const tooltip = (text: string) => {
   const label = document.createElement('span')
   label.textContent = text
@@ -32,16 +36,29 @@ export function drawPlannerMap(layer: L.LayerGroup, overlay: PlannerMapOverlay) 
     interactive, bubblingMouseEvents: false,
   }).on('click', () => overlay.onRoute(route.id)).addTo(layer))
   if (selected) {
+    const sharedEdges = new Set(alternatives.flatMap(route => route.coordinates.slice(1)
+      .map((point, index) => edgeKey(route.coordinates[index], point))))
     L.polyline(selected.coordinates.map(latlng), { color: '#fff', weight: 10, interactive: false }).addTo(layer)
     for (const leg of selected.legs) {
       const active = leg.id === overlay.legId
       const report = leg.reports.length > 0
       const team = leg.teamSegmentNames.length > 0
-      L.polyline(leg.coordinates.map(latlng), {
-        className: 'planner-selected-line',
-        color: active || report ? '#a96812' : team ? '#007672' : '#205db6',
-        weight: active ? 8 : 5.5, interactive, bubblingMouseEvents: false,
-      }).bindTooltip(tooltip(leg.name)).on('click', () => overlay.onLeg(leg.id)).addTo(layer)
+      const color = active || report ? '#a96812' : team ? '#007672' : '#205db6'
+      const spans: { distinct: boolean; points: Coordinate[] }[] = []
+      for (let index = 1; index < leg.coordinates.length; index++) {
+        const start = leg.coordinates[index - 1]
+        const end = leg.coordinates[index]
+        const distinct = alternatives.length > 0 && !sharedEdges.has(edgeKey(start, end))
+        const span = spans.at(-1)
+        if (span?.distinct === distinct) span.points.push(end)
+        else spans.push({ distinct, points: [start, end] })
+      }
+      for (const span of spans) {
+        L.polyline(span.points.map(latlng), {
+          className: `planner-selected-line${span.distinct ? ' planner-distinct-line' : ''}`,
+          color, weight: active || span.distinct ? 8 : 5.5, interactive, bubblingMouseEvents: false,
+        }).bindTooltip(tooltip(leg.name)).on('click', () => overlay.onLeg(leg.id)).addTo(layer)
+      }
     }
   }
   const endpoints = [overlay.plan.start, overlay.plan.end]

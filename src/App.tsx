@@ -657,7 +657,7 @@ export default function App() {
             backLabel="返回路線" loading={placeData.loading} error={placeData.error} onRetry={placeData.retry} />)}
 
           <div className="route-panel-content" hidden={discovering}>
-            {planning ? <PlannerPanel plan={plan} result={plannedResult} selected={planned} activeLeg={plannedLeg}
+            {planning ? <PlannerPanel mobile={mobile} plan={plan} result={plannedResult} selected={planned} activeLeg={plannedLeg}
               travelRole={travelRole} onTravelRole={role => { setTravelRole(role); writeTravelRole(role) }}
               network={routing.network} networkError={routing.error} places={catalog?.places ?? []} reportsNote={planReportNote}
               shareMessage={copyMessage || favoriteMessage} manualLink={copyFallback ? routeLink : undefined}

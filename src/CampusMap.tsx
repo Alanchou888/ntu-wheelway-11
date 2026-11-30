@@ -107,7 +107,7 @@ export default function CampusMap(props: Props) {
     const right = mobile ? 24 : 76
     const toolbar = workspace?.querySelector('.map-actions')?.getBoundingClientRect()
     const top = mobile ? Math.max(28, (toolbar?.height ? toolbar.bottom - rect.top + 24 : 28)) : 78
-    return { topLeft: [left, top] as L.PointTuple, bottomRight: [right, bottom] as L.PointTuple,
+    return { mobile, topLeft: [left, top] as L.PointTuple, bottomRight: [right, bottom] as L.PointTuple,
       usable: rect.width - left - right > 100 && rect.height - bottom - top > 44 }
   }
 
@@ -148,7 +148,12 @@ export default function CampusMap(props: Props) {
     const padding = visiblePadding()
     const options = padding.usable ? { paddingTopLeft: padding.topLeft, paddingBottomRight: padding.bottomRight } : { padding: [35, 40] as L.PointTuple }
     if (points.length) map.fitBounds(L.latLngBounds(points.map(latlng)), { ...options, maxZoom: 18, animate: false })
-    else map.fitBounds([[25.0108,121.5329],[25.0223,121.5488]], { ...options, maxZoom: 18, animate: false })
+    else {
+      map.fitBounds([[25.0108,121.5329],[25.0223,121.5488]], { ...options, maxZoom: 18, animate: false })
+      if (padding.mobile && padding.usable && current.screen === 'compare' && !current.planner) {
+        map.setZoom(Math.min(18, Math.max(16, map.getZoom() + 1)), { animate: false })
+      }
+    }
   }
 
   useEffect(() => {
@@ -640,6 +645,7 @@ export default function CampusMap(props: Props) {
       <div className="layer-title">圖例與圖層<button className="icon-button" onClick={() => { setLayersOpen(false); layerButton.current?.focus() }} aria-label="關閉圖例與圖層"><X size={17} aria-hidden="true" /></button></div>
       {props.planner && <ul className="planner-layer-key" aria-label="規劃路線圖例">
         <li><i className="legend-line planned" />規劃路線</li>
+        {props.planner.routes.length > 1 && <li><i className="legend-line planned distinct" />加粗處為所選路線獨有路段</li>}
         <li><i className="legend-line alt" />替代路線</li>
         <li><i className="legend-line overlap" />試走線重疊處</li>
         <li><i className="legend-line caution" />回報／選中路段</li>

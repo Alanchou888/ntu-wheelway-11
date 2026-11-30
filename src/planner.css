@@ -81,6 +81,20 @@
 .planner-candidate-metrics > strong { font-size: 17px; font-variant-numeric: tabular-nums; }
 .planner-candidate-metrics > span { color: var(--muted); font-size: 12px; }
 .planner-candidates small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.planner-settings-toggle {
+  width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 9px; border: 1px solid #c5d6de; border-radius: 8px; background: #fff; color: var(--ink);
+  font-size: 13px; text-align: left; cursor: pointer;
+}
+.planner-settings-toggle > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.planner-settings-toggle > strong { flex: none; color: #174785; }
+.planner-current-route { margin-top: 10px; padding: 10px 12px; border: 1px solid #a9c5e7; border-radius: 9px; background: #eef5fd; }
+.planner-current-route > div { display: flex; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; align-items: baseline; }
+.planner-current-route > div > span { font-size: 13px; }
+.planner-current-route > div > span > strong { font-size: 17px; margin-inline-end: 4px; }
+.planner-current-route > p { margin: 3px 0 0; font-size: 13px; color: #334b62; }
+.planner-compare { margin-bottom: 6px; }
+.planner-compact h2 { margin-top: 10px; }
 .planner-route-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 8px; }
 .planner-route-metrics > div { padding: 8px 10px; border: 1px solid #dce5ed; border-radius: 8px; background: #f6f9fb; }
 .planner-route-metrics dt { color: var(--muted); font-size: 12px; }
@@ -137,6 +151,7 @@
 .planner-layer-key li { display: flex; align-items: center; gap: 6px; }
 .planner-layer-key .legend-line { flex: none; }
 .legend-line.planned { background: #205db6; }
+.legend-line.planned.distinct { height: 7px; }
 .legend-line.alt { background: transparent; border-bottom: 3px dashed #536b88; }
 .legend-line.overlap { background: #007672; }
 .legend-line.caution { background: #a96812; }
