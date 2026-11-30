@@ -80,7 +80,7 @@ function CampusHome({ headingId, onPlan, onBrowse, onTasks, onExamples }: {
   return <section className="direction-picker" aria-labelledby={headingId}>
     <div className="demo-route-heading">
       <div className="demo-heading-text"><RouteIcon size={20} aria-hidden="true" />
-        <div><h1 id={headingId} tabIndex={-1}>臺大校園找路</h1><p>找館舍、入口與沿途路況</p></div>
+        <div><h1 id={headingId} tabIndex={-1}>臺大校園找路</h1><p>點地圖上的館舍，查看入口與路況</p></div>
       </div>
       <button className="button primary planner-start" type="button" onClick={onPlan}>規劃路線<ArrowRight size={14} aria-hidden="true" /></button>
     </div>

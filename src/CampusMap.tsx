@@ -299,12 +299,6 @@ export default function CampusMap(props: Props) {
         label.textContent = entrance.name
         L.marker(latlng(entrance.coordinate), { icon, keyboard: false }).bindTooltip(label, { permanent: true, direction: i ? 'top' : 'bottom', offset: [0, i ? -17 : 17], className: 'entrance-label' }).addTo(group)
       })
-    } else {
-      props.campus.places.forEach(place => {
-        const label = document.createElement('span')
-        label.textContent = `${place.name} · 建物中心`
-        L.circleMarker(latlng(place.coordinate), { radius: 7, color: '#fff', weight: 2, fillColor: '#6d8277', fillOpacity: 1 }).bindTooltip(label, { permanent: true, direction: 'top', className: 'entrance-label' }).addTo(group)
-      })
     }
   }, [props.routes, props.selectedId, props.segmentId, props.mode, props.screen, props.campus,hideRouteLines,theme,
     props.communityReports,props.communitySegments,props.planner?.routes,props.planner?.plan,props.planner?.access,
@@ -329,18 +323,23 @@ export default function CampusMap(props: Props) {
     const group=buildingClicksRef.current
     if(!group)return
     group.clearLayers()
-    if(!props.catalogPlaces||mapPicking||zoom<16)return
+    if(!props.catalogPlaces||mapPicking||props.mapObscured)return
     const official:GeoJSON.FeatureCollection = {type:'FeatureCollection',features:props.catalogPlaces.flatMap(place=>place.campusFootprint ? [{
       type:'Feature' as const, id:place.id, geometry:place.campusFootprint, properties:{name:place.name},
     }] : [])}
-    const open = (id:string,layer:L.Layer) => layer.on('click',(event:L.LeafletMouseEvent)=>{
-      L.DomEvent.stopPropagation(event)
-      actions.current.onSelectPlace?.(id)
-    })
+    const open = (id:string, name:string, layer:L.Layer) => {
+      const label = document.createElement('span')
+      label.textContent = name
+      layer.bindTooltip(label, { className: 'catalog-place-label', sticky: true })
+      layer.on('click',(event:L.LeafletMouseEvent)=>{
+        L.DomEvent.stopPropagation(event)
+        actions.current.onSelectPlace?.(id)
+      })
+    }
     if (official.features.length) L.geoJSON(official,{
       pane:'campusBuildings', attribution:'<a href="https://map.ntu.edu.tw/ntuga/login.htm" target="_blank" rel="noopener noreferrer">臺大建物圖資</a>',
       style:{className:'campus-building-shape', color:'#7d8b97', weight:1, opacity:baseError ? .55 : 0, fillColor:'#316096', fillOpacity:baseError ? .12 : .01},
-      onEachFeature:(feature,layer)=>open(String(feature.id),layer),
+      onEachFeature:(feature,layer)=>open(String(feature.id), feature.properties.name, layer),
     }).addTo(group)
     if (!props.campus.context) return
     const byContext=new Map(props.catalogPlaces.filter(place=>place.contextId&&!place.campusFootprint)
@@ -354,10 +353,10 @@ export default function CampusMap(props: Props) {
       style:{stroke:false,fillColor:'#205db6',fillOpacity:.015},
       onEachFeature:(feature,layer)=>{
         const place=placeFor(feature)
-        if(place)open(place.id,layer)
+        if(place)open(place.id,place.name,layer)
       },
     }).addTo(group)
-  },[props.catalogPlaces,props.campus,mapPicking,zoom,baseError])
+  },[props.catalogPlaces,props.campus,mapPicking,props.mapObscured,baseError])
 
   useEffect(()=>{
     const group=placesRef.current
@@ -385,6 +384,7 @@ export default function CampusMap(props: Props) {
       if(feature)L.geoJSON(feature,{interactive:false,style:{color:'#205db6',weight:2,fillColor:'#5798e2',fillOpacity:.17}}).addTo(group)
     }
     const filtered=!!props.catalogCategory||!!props.catalogQuery?.trim()
+    const quiet = !filtered && theme !== 'facilities'
     const activeRoute = overviewRouteId ? props.routes.find(route => route.id === overviewRouteId) : undefined
     const activeFieldIds = activeRoute ? new Set(activeRoute.segments.flatMap(segment => segment.fieldPointIds ?? [])) : undefined
     const bounds=map.getBounds().pad(.05)
@@ -393,12 +393,10 @@ export default function CampusMap(props: Props) {
       if (place.id === props.selectedPlaceId) return true
       if (!bounds.contains(latlng(place.coordinate))) return false
       if (filtered) return matchingIds.has(place.id)
-      if (place.category === 'field') return !activeFieldIds || activeFieldIds.has(place.id)
       if (theme === 'facilities') return place.category !== 'building' && place.category !== 'landmark'
-      if (zoom >= 17 && (place.sourceId === 'taipei-metro' || place.sourceId === 'taipei-toilets')) return true
-      return !!place.routePlaceId || showFacilities && place.category === 'ramp' ||
-        zoom >= 16 && place.category === 'landmark' ||
-        place.category === 'building' && zoom >= (isOfficialCampusPlace(place) ? 16 : 19)
+      if (place.category === 'field') return activeFieldIds ? activeFieldIds.has(place.id) : zoom >= 18
+      if (showFacilities && place.category === 'ramp') return true
+      return zoom >= 19 && place.category === 'building' && isOfficialCampusPlace(place) && !place.campusFootprint
     })
     const groups=props.onSelectPlaceGroup ? (['field','building'] as const).flatMap(category=>{
       const clusterable=shown.filter(place=>place.category===category && !place.routePlaceId &&
@@ -427,7 +425,7 @@ export default function CampusMap(props: Props) {
       symbols.textContent = category==='building' ? '館' : kinds.map(kind => fieldKinds[kind].symbol).join('')
       badge.append(count, symbols)
       const icon = L.divIcon({
-        className: `catalog-map-marker field-cluster ${category==='building'?'building-cluster':''}`, html: badge,
+        className: `catalog-map-marker field-cluster ${category==='building'?'building-cluster':''} ${quiet?'catalog-marker-quiet':''}`, html: badge,
         iconSize: [44, 44], iconAnchor: [22, 22],
       })
       const marker = L.marker(coordinate, { icon, keyboard: true, title: label, zIndexOffset: category==='building'?80:270, bubblingMouseEvents: false }).addTo(group)
@@ -461,7 +459,7 @@ export default function CampusMap(props: Props) {
       const element=document.createElement('span')
       element.textContent=kind?.symbol ?? ({building:'館',toilet:'廁',elevator:'梯',water:'水',rest:'休',ramp:'坡',landmark:'景',field:'記'} as const)[place.category]
       element.setAttribute('aria-hidden','true')
-      const icon=L.divIcon({className:`catalog-map-marker ${field ? `field-marker field-kind-${field.kind}` : place.category==='building'?'building-marker':''} ${active?'selected':''}`,html:element,iconSize:[44,44],iconAnchor:[22,22]})
+      const icon=L.divIcon({className:`catalog-map-marker ${field ? `field-marker field-kind-${field.kind}` : place.category==='building'?'building-marker':''} ${active?'selected':quiet?'catalog-marker-quiet':''}`,html:element,iconSize:[44,44],iconAnchor:[22,22]})
       const label=document.createElement('span')
       label.textContent=place.level && field ? `${place.name}（${place.level}示意）` : place.name
       const marker=L.marker(latlng(place.coordinate),{icon,keyboard:true,title:place.name,zIndexOffset:active?850:place.routePlaceId?240:place.category==='building'?60:100,bubblingMouseEvents:false}).bindTooltip(label,{permanent:active,direction:'top',offset:[0,-18],className:'catalog-place-label'}).addTo(group)
