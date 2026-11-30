@@ -10,7 +10,6 @@ import type { Coordinate } from './types'
 import type { ContributionTask } from './Community'
 import type { CommunityReport } from './community-model'
 import PhotoGallery from './PhotoGallery'
-import WorkbookImages from './WorkbookImages'
 
 const kinds = {
   issue: ['街景可見問題', '#a0452b'], local: ['局部障礙與旁通', '#8a3d66'], pending: ['優先補照', '#805312'],
@@ -128,7 +127,6 @@ function Records({tables, initialTable, initialRow}: {tables:Table[]; initialTab
   const [table,setTable]=useState(initialTable??tables[0]?.id??'')
   const [query,setQuery]=useState('')
   const [focusRow,setFocusRow]=useState(initialRow)
-  const [pictureRow,setPictureRow]=useState<number>()
   const [rows,setRows]=useState<Row[]>([])
   const [limit,setLimit]=useState(24)
   const [status,setStatus]=useState('')
@@ -147,7 +145,7 @@ function Records({tables, initialTable, initialRow}: {tables:Table[]; initialTab
   const columns=useMemo(()=>[...new Set(rows.flatMap(([,cells])=>Object.keys(cells)))].sort((a,b)=>a.length-b.length||a.localeCompare(b)),[rows])
   return <section className="street-review-tables" aria-label="來源工作表">
     <div className="street-review-inputs">
-      <label>工作表<select aria-label="工作表" value={table} onChange={event=>{setTable(event.target.value);setFocusRow(undefined);setPictureRow(undefined);setQuery('')}}>
+      <label>工作表<select aria-label="工作表" value={table} onChange={event=>{setTable(event.target.value);setFocusRow(undefined);setQuery('')}}>
         {Object.entries(books).map(([id,label])=>{
           const group=tables.filter(item=>item.book===id)
           return group.length>0 && <optgroup key={id} label={label}>{group.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</optgroup>
@@ -157,10 +155,9 @@ function Records({tables, initialTable, initialRow}: {tables:Table[]; initialTab
     </div>
     {focusRow!==undefined && <button className="button plain" onClick={()=>setFocusRow(undefined)}>顯示整張工作表</button>}
     <p role="status">{status || `${matches.length.toLocaleString()} 列`}</p>
-    {pictureRow!==undefined && tables.filter(item=>item.id===table).map(item=><WorkbookImages key={`${table}-${pictureRow}`} sheet={item.title} row={pictureRow} book={books[item.book]} />)}
     <div className="street-review-table-scroll" tabIndex={0} role="region" aria-label="工作表內容">
       <table><thead><tr><th scope="col">原列</th>{columns.map(column=><th scope="col" key={column}>{column}</th>)}</tr></thead><tbody>
-        {matches.slice(0,limit).map(([number,cells])=><tr key={number}><th scope="row"><button type="button" className="button plain" aria-label={`選擇第 ${number} 列的圖片`} onClick={()=>setPictureRow(number)}>{number}</button></th>{columns.map(column=>{
+        {matches.slice(0,limit).map(([number,cells])=><tr key={number}><th scope="row">{number}</th>{columns.map(column=>{
           const cell=cells[column]
           return <td key={column}>{Array.isArray(cell)?<a href={cell[1]} target="_blank" rel="noreferrer">{cell[0]===cell[1]?'查看來源':cell[0]}</a>:cell}</td>
         })}</tr>)}
@@ -281,7 +278,6 @@ export default function StreetReviewDialog({focus: initialFocus,tasks,onClose,on
             </> : selected.note&&<p>{selected.note}</p>}
             {field?.photos.length ? <PhotoGallery key={field.id} photos={field.photos} /> : null}
             <StreetImage key={selected.id} links={selected.links} />
-            {data.index.tables.filter(item=>item.id===selected.table).map(item=><WorkbookImages key={selected.id} sheet={item.title} row={selected.row} book={books[item.book]} />)}
             {selected.check&&<p>{selected.check}</p>}
             <p>{[selected.id,selected.roads,selected.reference].filter(Boolean).join(' · ')}</p>
             <div className="street-review-links">{selected.links.map((url,i)=><a className="button secondary" key={url} href={url} target="_blank" rel="noreferrer">

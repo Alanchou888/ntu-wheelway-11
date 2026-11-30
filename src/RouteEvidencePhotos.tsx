@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import PhotoGallery from './PhotoGallery'
-import WorkbookImages from './WorkbookImages'
-import { mapillaryKey, streetEvidenceDistance, streetEvidenceRadiusM, streetReviewBooks, streetReviewDataRoot } from './street-evidence'
+import { mapillaryKey, streetEvidenceDistance, streetEvidenceRadiusM, streetReviewDataRoot } from './street-evidence'
 import type { StreetReviewIndex } from './street-evidence'
 import type { CatalogPlace, Coordinate } from './types'
 
@@ -43,7 +42,6 @@ export default function RouteEvidencePhotos({ coordinates, places, onField }: Pr
       .sort((a, b) => a.distanceM - b.distanceM)[0]
     return { street, field }
   }, [coordinates, index, places])
-  const table = index?.tables.find(table => table.id === street?.point.table)
   const distanceLabel = (distanceM: number) => distanceM < 1 ? '在路線上' : `距路線約 ${Math.round(distanceM)} 公尺`
 
   return <section className="planner-route-photos" aria-label="路線附近照片">
@@ -53,7 +51,6 @@ export default function RouteEvidencePhotos({ coordinates, places, onField }: Pr
       <iframe src={`https://www.mapillary.com/embed?image_key=${street.key}&style=photo`}
         title="路線附近的 Mapillary 街景" loading="lazy" referrerPolicy="strict-origin" />
       <a href={street.link} target="_blank" rel="noreferrer">開啟 Mapillary 原圖</a>
-      {table && <WorkbookImages sheet={table.title} row={street.point.row} book={streetReviewBooks[table.book]} />}
     </div> : <p className="planner-source-note" role="status">{failed ? '街景清單暫時無法載入。' : index ? '這條路線附近沒有可直接預覽的街景。' : '正在找路線附近的街景…'}</p>}
     {field && <div className="planner-photo-card" key={field.place.id}>
       <p><strong>{field.place.name}</strong><br />團隊實勘 · 紀錄點{distanceLabel(field.distanceM)}</p>
