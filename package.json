@@ -12,6 +12,7 @@
     "test": "vitest run",
     "data:refresh": "node scripts/refresh-data.mjs",
     "places:refresh": "node scripts/refresh-places.mjs",
+    "campus-places:refresh": "node scripts/refresh-campus-places.mjs",
     "routes:refresh": "node scripts/refresh-routing.mjs",
     "survey:template": "node scripts/create-survey-template.mjs",
     "survey:check": "tsx scripts/review-survey.ts",

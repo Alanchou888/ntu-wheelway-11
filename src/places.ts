@@ -25,6 +25,60 @@ export function parsePlaceCatalog(value:unknown):PlaceCatalog{
   if(!['library','boya'].every(id=>data.places.some(p=>p.id===id&&p.routePlaceId===id)))throw new Error('缺少校園地點')
   return data
 }
+export const isOfficialCampusPlace = (place: CatalogPlace) => place.sourceId === 'ntu-campus-places'
+
+export function parseCampusPlaces(value: unknown): PlaceCatalog {
+  const data = parseCatalog(value, 1000)
+  const [west, south, east, north] = data.bbox
+  const inBounds = (point: unknown): point is [number, number] => Array.isArray(point) && point.length === 2 &&
+    point.every(Number.isFinite) && point[0] >= west && point[0] <= east && point[1] >= south && point[1] <= north
+  for (const place of data.places) {
+    if (!isOfficialCampusPlace(place) || !/^ntu-(building|campus-label)-[a-z0-9-]+$/.test(place.id)
+      || !['building', 'landmark'].includes(place.category) || place.routePlaceId !== null || !inBounds(place.coordinate)
+      || (place.campusCode !== undefined && !/^[A-Z0-9-]{1,25}$/.test(place.campusCode))) {
+      throw new Error('臺大地點資料格式不完整')
+    }
+    const footprint = place.campusFootprint
+    if (footprint !== undefined && (!footprint || footprint.type !== 'MultiPolygon'
+      || !Array.isArray(footprint.coordinates) || !footprint.coordinates.length
+      || !footprint.coordinates.every(polygon => Array.isArray(polygon) && polygon.length > 0
+        && polygon.every(ring => Array.isArray(ring) && ring.length >= 4 && ring.every(inBounds))))) {
+      throw new Error('臺大建物外框格式不完整')
+    }
+  }
+  return data
+}
+
+export function mergeCampusPlaces(base: CatalogPlace[], campusPlaces: CatalogPlace[]): CatalogPlace[] {
+  const merged = new Map(base.map(place => [place.id, place]))
+  const candidates = base.filter(place => ['building', 'landmark'].includes(place.category)).map(place => ({
+    place, names: [place.name, ...place.aliases].map(canonical),
+  }))
+  const used = new Set<string>()
+  for (const place of campusPlaces) {
+    const names = new Set([place.name, ...place.aliases].map(canonical))
+    const endpoint = place.campusCode === 'AT3041' ? 'library' : place.campusCode === 'AT1044' ? 'boya' : undefined
+    const prior = endpoint && merged.get(endpoint) || candidates
+      .filter(({ place: candidate, names: aliases }) => !used.has(candidate.id) && !candidate.routePlaceId &&
+        aliases.some(alias => names.has(alias)))
+      .map(({ place: candidate }) => ({ candidate, metres: distance(candidate.coordinate, place.coordinate) }))
+      .filter(({ metres }) => metres <= (place.category === 'building' ? 65 : 35))
+      .sort((a, b) => a.metres - b.metres)[0]?.candidate
+    if (!prior) {
+      merged.set(place.id, place)
+      continue
+    }
+    used.add(prior.id)
+    const name = prior.routePlaceId ? prior.name : place.name
+    const aliases = [...new Set([prior.name, ...prior.aliases, ...place.aliases, place.name])].filter(alias => alias !== name)
+    merged.set(prior.id, {
+      ...place, id: prior.id, name, aliases, routePlaceId: prior.routePlaceId,
+      contextId: prior.contextId, photos: prior.photos, guideUrl: prior.guideUrl,
+      category: prior.category === 'building' ? 'building' : place.category,
+    })
+  }
+  return [...merged.values()]
+}
 export function parseTaipeiPlaces(value:unknown):PlaceCatalog{
   const data=parseCatalog(value,6000)
   if(!data.places.every(p=>p.id.startsWith(`${p.sourceId}-`)&&p.sourceId.startsWith('taipei-')&&p.routePlaceId===null))throw new Error('臺北市地點資料格式不完整')

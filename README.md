@@ -84,6 +84,8 @@ npm.cmd run preview
 
 `npm.cmd run places:refresh` 更新周邊設施快照。Overpass 暫時無法取得時，可用總圖與博雅周邊的小範圍 OpenStreetMap 地圖資料更新。若原有較大範圍的快照，則保留上一版。`npm.cmd run places:refresh -- --offline` 只驗證現有快照，不連線。搜尋與地點分類使用同站 `data/places.json`。樓層與輪椅可用性依來源標記顯示。最近查看只保存目前瀏覽器內最多 8 個公開地點 ID，可從搜尋建議清除。
 
+`npm.cmd run campus-places:refresh` 更新臺大校總區的建物、地標及建物外框。腳本依校方校區界線篩選，寫入 `public/data/ntu-campus-places.json`。官方 API 或任一圖層更新失敗時會保留上版資料與取得日期。建物點位提供找路參考，實勘入口保存在路線資料中。 [臺大建物座標 API 與地圖服務](https://map.ntu.edu.tw/ntuga/login.htm)
+
 全市地點另存於 `public/data/taipei-places.json`。安裝 Python 的 `pyshp` 與 `pyproj` 後，執行 `python scripts/refresh-taipei-places.py` 下載更新。腳本使用臺北市官方區界篩選景點、無障礙廁座數大於零的公廁，以及捷運出入口電梯和坡道。路線試算範圍見 `scripts/routing-bounds.json`，路網使用 OpenStreetMap。政府設施點位與社群回報可在地圖上查閱，尚缺的路寬、坡度與通行資訊維持未知。
 
 OpenStreetMap 補充的具名公園、藝文與歷史景點等另存於 `public/data/taipei-osm-landmarks.json`，依 [ODbL 1.0](https://www.openstreetmap.org/copyright) 提供。安裝 `osmium`、`shapely`、`pyshp` 與 `pyproj` 後，執行 `python scripts/extract-taipei-attractions.py taiwan-latest.osm.pbf`。網站合併搜尋結果時，會優先顯示名稱相同且位置接近的官方或校園既有點位。可用「北投 公園」等關鍵字搜尋。

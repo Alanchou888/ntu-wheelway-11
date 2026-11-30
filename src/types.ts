@@ -1,4 +1,4 @@
-import type { FeatureCollection } from 'geojson'
+import type { FeatureCollection, MultiPolygon } from 'geojson'
 import type { PlanRequest } from './planning-params'
 
 export type Coordinate = [number, number]
@@ -10,6 +10,8 @@ export interface CatalogPlace {
   widthM: number | null; slopePercent: number | null; photos: Photo[]; note: string
   routePlaceId: PlaceId | null; contextId: string | null
   guideUrl?: string
+  campusCode?: string
+  campusFootprint?: MultiPolygon
 }
 export interface PlaceCatalog { version: 1; bbox: number[]; sources: PublicSource[]; places: CatalogPlace[]; amenitiesStatus?: 'unavailable' | 'ok' | 'cached' }
 export type PlaceId = 'library' | 'boya'

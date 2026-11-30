@@ -185,6 +185,15 @@
   color: #fff; background: #274557; border: 2px solid #fff; border-radius: 12px; box-shadow: 0 0 0 1px #274557;
 }
 .mvp .field-cluster small { color: #fff; font-size: 10px; }
+.mvp .catalog-map-marker.building-cluster > span {
+  width: 34px; height: 34px; color: #234967; background: #eff5fa; border: 1px solid #7894aa;
+  border-radius: 8px; box-shadow: 0 1px 4px #17304438;
+}
+.mvp .building-cluster small { color: #365771; }
+.mvp .catalog-map-marker.building-marker:not(.selected) > span {
+  width: 24px; height: 25px; border-radius: 6px; color: #234967; background: #f3f8fc;
+}
+.mvp .campus-building-shape.leaflet-interactive:hover { fill-opacity: .17; stroke-opacity: .65; }
 .mvp .catalog-map-marker:focus-visible > span { outline: 2px solid #153855; outline-offset: 2px; }
 .mvp .field-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); list-style: none; gap: 7px 10px; margin: 6px 0 0; padding: 0; }
 .mvp .field-legend li { display: flex; align-items: center; gap: 6px; color: var(--ink); font-size: 12px; line-height: 1.4; }

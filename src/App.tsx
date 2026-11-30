@@ -164,7 +164,7 @@ export default function App() {
   const [browsingPlaces, setBrowsingPlaces] = useState(false)
   const [recentPlaces, setRecentPlaces] = useState<string[]>([])
   const [placeFeedback, setPlaceFeedback] = useState('')
-  const [fieldGroup, setFieldGroup] = useState<{ ids: string[]; title: string }>()
+  const [placeGroup, setPlaceGroup] = useState<{ ids: string[]; title: string; category: 'field' | 'building' }>()
   const [showSources, setShowSources] = useState(false)
   const [streetReview,setStreetReview]=useState<{focus?: StreetReviewFocus} | undefined>(
     ()=>new URLSearchParams(window.location.search).has('street-review') ? {} : undefined)
@@ -198,8 +198,8 @@ export default function App() {
   const selectedPlace = catalog?.places.find(place => place.id === state.placeId)
   const foundPlaces = useMemo(() => {
     const matches = catalog ? findPlaces(catalog.places, placeQuery, state.category) : []
-    return fieldGroup ? fieldGroup.ids.flatMap(id => matches.find(place => place.id === id) ?? []) : matches
-  }, [catalog, placeQuery, state.category, fieldGroup])
+    return placeGroup ? placeGroup.ids.flatMap(id => matches.find(place => place.id === id) ?? []) : matches
+  }, [catalog, placeQuery, state.category, placeGroup])
   useEffect(() => { if (catalog) setRecentPlaces(readRecentPlaces(catalog.places)) }, [catalog])
 
   const routes = useMemo(buildWalkedRoutes, [])
@@ -275,7 +275,7 @@ export default function App() {
       const next = publicNavigation(fromHash(window.location.hash))
       if (next.screen !== state.screen || next.placeId !== state.placeId || next.category !== state.category) {
         setSheetSize(defaultSheetSize(next))
-        if (next.screen !== state.screen || !next.category) setFieldGroup(undefined)
+        setPlaceGroup(group => next.screen === state.screen && group?.category === next.category ? group : undefined)
         if (next.screen !== state.screen) {
           setPlannerPicking(null)
           setCommunityPicking(false)
@@ -310,7 +310,7 @@ export default function App() {
       const target = restore.focusId ? document.getElementById(restore.focusId) ?? fallback : fallback
       target?.focus({ preventScroll: true })
     }
-  }, [state.placeId, state.category, placeQuery, fieldGroup, browsingPlaces])
+  }, [state.placeId, state.category, placeQuery, placeGroup, browsingPlaces])
 
   const navigate = (patch: Partial<NavigationState>) => {
     const next = publicNavigation({ ...state, ...(patch.screen ? { placeId: undefined, category: undefined } : {}), ...patch })
@@ -328,7 +328,9 @@ export default function App() {
       routeView.current = null
       listView.current = null
     }
-    if (patch.screen || 'category' in patch && next.category !== 'field') setFieldGroup(undefined)
+    if (patch.screen || 'category' in patch) {
+      setPlaceGroup(group => !patch.screen && group?.category === next.category ? group : undefined)
+    }
     setState(next)
     const hash = publicHash(next)
     if (window.location.hash !== hash) window.history.pushState(null, '', hash)
@@ -537,10 +539,10 @@ export default function App() {
     if (place) choosePlace(place)
   }
   const chooseCategory = (category: CatalogCategory) => {
-    if (state.category === category && !fieldGroup) { clearDiscovery(); return }
+    if (state.category === category && !placeGroup) { clearDiscovery(); return }
     rememberRouteView()
     tour.pause()
-    setFieldGroup(undefined)
+    setPlaceGroup(undefined)
     setPlaceQuery('')
     setPlaceFeedback('')
     setBrowsingPlaces(false)
@@ -548,14 +550,14 @@ export default function App() {
     setSheetSize('full')
     requestAnimationFrame(() => document.getElementById('place-heading')?.focus({ preventScroll: true }))
   }
-  const chooseFieldGroup = (ids: string[], title = '附近實勘點') => {
+  const choosePlaceGroup = (ids: string[], category: 'field' | 'building', title = category === 'field' ? '附近實勘點' : '這一帶的建物') => {
     rememberRouteView()
     tour.pause()
     setPlaceQuery('')
     setPlaceFeedback('')
     setBrowsingPlaces(false)
-    setFieldGroup({ ids, title })
-    navigate({ category: 'field', placeId: undefined, segmentId: routeView.current?.segmentId ?? state.segmentId })
+    setPlaceGroup({ ids, title, category })
+    navigate({ category, placeId: undefined, segmentId: routeView.current?.segmentId ?? state.segmentId })
     setSheetSize('full')
     requestAnimationFrame(() => document.getElementById('place-heading')?.focus({ preventScroll: true }))
   }
@@ -576,7 +578,8 @@ export default function App() {
     if (selectedPlace) planFromPlace(action === 'from' ? 'start' : 'end', selectedPlace)
   }
   const placeEntrances = selectedPlace?.routePlaceId ? [...new Map(routes.flatMap(route => [route.originEntrance, route.destinationEntrance]).filter(entrance => entrance.placeId === selectedPlace.routePlaceId).map(entrance => [entrance.id, entrance])).values()] : []
-  const placesTitle = placeQuery.trim() ? '搜尋結果' : fieldGroup?.title ?? (state.category ? categoryLabels[state.category] : '臺北市地點')
+  const placesTitle = placeQuery.trim() ? '搜尋結果' : placeGroup?.title ??
+    (state.category === 'building' ? '校園建物' : state.category ? categoryLabels[state.category] : '臺北市地點')
   const planReportNote = community.truncated ? '社群回報只載入部分，沿途可能還有其他路況。'
     : !conditionDataReady(community.fetchedAt, community.error, community.now) ? '目前未能取得完整的近期社群路況。' : ''
   const collapsed = discovering
@@ -633,7 +636,7 @@ export default function App() {
             <button className="button secondary" onClick={clearDiscovery}>返回路線</button>
           </section> : <PlaceList key={state.category ?? placeQuery} catalog={catalog} results={foundPlaces} category={state.category} title={placesTitle}
             onChoose={choosePlace} onBack={clearDiscovery} fieldList={state.category === 'field'}
-            showAllFieldPoints={fieldGroup ? () => { setFieldGroup(undefined); document.getElementById('place-heading')?.focus({ preventScroll: true }) } : undefined}
+            showAllPlaces={placeGroup ? () => { setPlaceGroup(undefined); document.getElementById('place-heading')?.focus({ preventScroll: true }) } : undefined}
             backLabel="返回路線" loading={placeData.loading} error={placeData.error} onRetry={placeData.retry} />)}
 
           <div className="route-panel-content" hidden={discovering}>
@@ -668,7 +671,7 @@ export default function App() {
                 <section className="route-attention" aria-labelledby="route-attention-heading">
                   <h2 id="route-attention-heading">沿途注意</h2>
                   <FieldLinks points={routeAttention} prefix="attention" onSelect={choosePlaceById} />
-                  <button id="route-all-field-points" className="button secondary wide" onClick={() => chooseFieldGroup(routeFieldIds, '沿途實勘')}><Camera size={17} aria-hidden="true" />查看沿途實勘（{routeFieldIds.length}）</button>
+                  <button id="route-all-field-points" className="button secondary wide" onClick={() => choosePlaceGroup(routeFieldIds, 'field', '沿途實勘')}><Camera size={17} aria-hidden="true" />查看沿途實勘（{routeFieldIds.length}）</button>
                 </section>
                 <p className="walked-limits">全段坡度、路寬、階差、階梯及路面仍未完整量測。</p>
                 <p className="detail-route-description">{selected.description}</p>
@@ -715,7 +718,7 @@ export default function App() {
       {catalog && !planning && !communityPicking && <PlaceSearch places={catalog.places} query={placeQuery} category={state.category} selected={selectedPlace} recent={recentPlaces}
         onQuery={value => {
           if (value.trim()) rememberRouteView()
-          tour.pause(); setFieldGroup(undefined); setBrowsingPlaces(false); setPlaceQuery(value)
+          tour.pause(); setPlaceGroup(undefined); setBrowsingPlaces(false); setPlaceQuery(value)
           if (state.placeId || state.category) navigate({ placeId: undefined, category: undefined })
           setSheetSize(value.trim() ? 'half' : defaultSheetSize({ ...state, placeId: undefined, category: undefined }))
         }}
@@ -734,8 +737,8 @@ export default function App() {
           if (mobile) setSheetSize('map')
         }}
         communityFocus={communityFocus} catalogPlaces={catalog?.places} catalogCategory={state.category} catalogQuery={placeQuery}
-        selectedPlaceId={state.placeId} discoveryActive={discovering} onSelectPlace={choosePlaceById} fieldGroupIds={fieldGroup?.ids}
-        onSelectFieldGroup={chooseFieldGroup} onReturnRoutes={clearDiscovery} communityReports={community.reports}
+        selectedPlaceId={state.placeId} discoveryActive={discovering} onSelectPlace={choosePlaceById} placeGroupIds={placeGroup?.ids}
+        onSelectPlaceGroup={choosePlaceGroup} onReturnRoutes={clearDiscovery} communityReports={community.reports}
         communitySegments={reportSegments} onSelectCommunity={openCommunity}
         communityPicker={communityPicking ? { error: communityPickError, onPick: commitCommunityPick, onCancel: cancelCommunityPick } : undefined}
         mapObscured={mobile && sheetSize === 'full'}

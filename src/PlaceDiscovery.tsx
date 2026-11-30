@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {ArrowLeft,ArrowRight,ArrowUpDown,ArrowUpRight,Armchair,Building2,Camera,ChevronDown,ChevronRight,Clock,Copy,Droplets,MapPin,MessageSquare,Search,Toilet,X} from 'lucide-react'
 import type {LucideIcon} from 'lucide-react'
 import type {CatalogCategory,CatalogPlace,Entrance,Mode,PlaceCatalog} from './types'
-import {categoryLabels,findPlaces,isTaipeiCityPlace,placeCategories,taipeiDistrict} from './places'
+import {categoryLabels,findPlaces,isOfficialCampusPlace,isTaipeiCityPlace,placeCategories,taipeiDistrict} from './places'
 import {distance,formatDate,formatDistance} from './routes'
 import {fieldKinds,fieldObservation,formatFieldAngle} from './field-observations'
 import {canPlanToPlace} from './planning-params'
@@ -14,7 +14,7 @@ import {FieldSlopeReading,GradeReading,SlopeGuide} from './SlopeReference'
 import './place-discovery.css'
 
 const categoryIcons:Record<CatalogCategory,LucideIcon>={building:Building2,toilet:Toilet,elevator:ArrowUpDown,water:Droplets,rest:Armchair,ramp:ArrowUpRight,landmark:MapPin,field:Camera}
-const facilityCategories:CatalogCategory[]=['field','ramp','toilet','water','elevator','rest','building','landmark']
+const facilityCategories:CatalogCategory[]=['building','field','ramp','toilet','water','elevator','rest','landmark']
 const accessShortcuts:CatalogCategory[]=['ramp','toilet','elevator']
 const buildingFieldIds:Record<string,string[]> = {
   library: ['field-library-ramp'],
@@ -70,7 +70,8 @@ export function PlaceSearch({places,query,category,selected,recent,onQuery,onCho
           const field = fieldObservation(place.id)
           return <li key={place.id} role="presentation"><button type="button" role="option" id={`place-suggestion-${index}`} aria-selected={active===index} tabIndex={-1} onMouseDown={event=>event.preventDefault()} onClick={()=>choose(place)}>
             {field ? <FieldSymbol kind={field.kind} /> : <span className={`place-category-icon ${place.category}`}>{recent.includes(place.id)&&!query.trim()?<Clock size={18} aria-hidden="true"/>:<PlaceIcon category={place.category}/>}</span>}
-            <span><strong>{place.name}</strong><small>{field ? `實勘 · ${fieldKinds[field.kind].label}` : `${categoryLabels[place.category]} · 公開圖資`}</small></span>
+            <span><strong>{place.name}</strong><small>{field ? `實勘 · ${fieldKinds[field.kind].label}` :
+              [categoryLabels[place.category], isOfficialCampusPlace(place) ? '臺大校方圖資' : '公開圖資', place.campusCode].filter(Boolean).join(' · ')}</small></span>
             <ArrowUpRight size={17} aria-hidden="true"/>
           </button></li>
         })}</ul>
@@ -87,7 +88,7 @@ export function PlaceSearch({places,query,category,selected,recent,onQuery,onCho
         <summary aria-label="更多設施" className={category&&extraCategories.includes(category)?'selected':undefined}>更多<ChevronDown size={16} aria-hidden="true"/></summary>
         <div className="facility-options" role="group" aria-label="更多設施分類">
           {extraCategories.map(value=><button key={value} className={category===value?'selected':''} aria-pressed={category===value} onClick={()=>{if(more.current)more.current.open=false;onCategory(value)}}>
-            <PlaceIcon category={value} size={17}/><span>{categoryLabels[value]}{!availableCategories.has(value)&&<small>資料暫缺</small>}</span>
+            <PlaceIcon category={value} size={17}/><span>{value==='building'?'校園建物':categoryLabels[value]}{!availableCategories.has(value)&&<small>資料暫缺</small>}</span>
           </button>)}
         </div>
       </details>
@@ -98,15 +99,15 @@ export function PlaceSearch({places,query,category,selected,recent,onQuery,onCho
 export function CatalogStatus({loading,error,onRetry}:{loading:boolean;error:boolean;onRetry:()=>void}){
   return loading?<p className="catalog-status" role="status">載入地點中</p>:error?<div className="catalog-status warning" role="status"><p>部分地點暫時無法載入。</p><button onClick={onRetry}>重新載入地點</button></div>:null
 }
-export function PlaceList({catalog,results,category,title,onChoose,onBack,loading,error,onRetry,fieldList,showAllFieldPoints,backLabel='返回路線'}:{
+export function PlaceList({catalog,results,category,title,onChoose,onBack,loading,error,onRetry,fieldList,showAllPlaces,backLabel='返回路線'}:{
   catalog:PlaceCatalog;results:CatalogPlace[];category?:CatalogCategory;title:string;onChoose:(p:CatalogPlace)=>void;onBack:()=>void
-  loading:boolean;error:boolean;onRetry:()=>void;fieldList?:boolean;showAllFieldPoints?:()=>void;backLabel?:string
+  loading:boolean;error:boolean;onRetry:()=>void;fieldList?:boolean;showAllPlaces?:()=>void;backLabel?:string
 }){
   const [limit,setLimit]=useState(45)
   const reference=catalog.places.find(p=>p.id==='library')
   return <section className="place-results">
     <button className="back-link" onClick={onBack}><ArrowLeft size={17}/>{backLabel}</button>
-    <div className="place-list-title"><h1 id="place-heading" tabIndex={-1}>{title}</h1>{results.length>0&&<span>{results.length} {fieldList?'個實勘點':'個地點'}</span>}</div>
+    <div className="place-list-title"><h1 id="place-heading" tabIndex={-1}>{title}</h1>{results.length>0&&<span>{results.length} {fieldList?'個實勘點':category==='building'?'棟建物':'個地點'}</span>}</div>
     <CatalogStatus loading={loading} error={error} onRetry={onRetry}/>
     {results.length ? <>
       <ul className="place-result-list">{results.slice(0,limit).map(place=>{
@@ -116,7 +117,7 @@ export function PlaceList({catalog,results,category,title,onChoose,onBack,loadin
           {field ? <FieldSymbol kind={field.kind} /> : <span className={`place-category-icon ${place.category}`}><PlaceIcon category={place.category} size={22}/></span>}
           <span className="place-result-text"><strong>{place.name}</strong>
             {field ? <FieldSummary point={field} /> : <>
-              <small>{categoryLabels[place.category]} · {district??'公開圖資'}{place.level ? ` · 樓層標記 ${place.level}` : ''}{['yes','designated'].includes(place.wheelchair ?? '') ? ' · 圖資標為輪椅可用' : ''}</small>
+              <small>{categoryLabels[place.category]} · {district??(isOfficialCampusPlace(place)?'臺大校方圖資':'公開圖資')}{place.campusCode&&` · ${place.campusCode}`}{place.level ? ` · 樓層標記 ${place.level}` : ''}{['yes','designated'].includes(place.wheelchair ?? '') ? ' · 圖資標為輪椅可用' : ''}</small>
               {reference&&!isTaipeiCityPlace(place)&&<small>距總圖中心直線 {formatDistance(distance(reference.coordinate,place.coordinate))}</small>}
             </>}
           </span><ChevronRight size={16} aria-hidden="true"/>
@@ -124,7 +125,7 @@ export function PlaceList({catalog,results,category,title,onChoose,onBack,loadin
       })}</ul>
       {results.length>limit&&<button className="button secondary wide" onClick={()=>setLimit(n=>n+45)}>顯示更多地點</button>}
     </> : !loading && <div className="place-empty"><Search size={30} aria-hidden="true"/><p>{category?`目前沒有${categoryLabels[category]}點位資料。`:'找不到符合的地點。可試試其他關鍵字。'}</p></div>}
-    {showAllFieldPoints&&<button className="button secondary wide field-show-all" onClick={showAllFieldPoints}>查看全部實勘點</button>}
+    {showAllPlaces&&<button className="button secondary wide field-show-all" onClick={showAllPlaces}>{category==='building'?'查看全部校園建物':'查看全部實勘點'}</button>}
   </section>
 }
 
@@ -200,7 +201,7 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
     <div className="place-card-top"><button className="back-link" onClick={onClose}><ArrowLeft size={17}/>{backLabel}</button><button className="icon-button" onClick={onClose} aria-label="關閉地點卡片"><X size={20}/></button></div>
     <div className={`place-card-symbol ${place.category}`}><PlaceIcon category={place.category} size={30}/><span>{categoryLabels[place.category]}</span></div>
     <h1 id="place-heading" ref={heading} tabIndex={-1}>{place.name}</h1>
-    <p className="place-card-subtitle">{categoryLabels[place.category]}</p>
+    <p className="place-card-subtitle">{[categoryLabels[place.category], isOfficialCampusPlace(place)?'臺大校方圖資':null, place.campusCode].filter(Boolean).join(' · ')}</p>
     <div className={`place-card-actions ${planHere || place.routePlaceId?'':'share-only'}`}>
       {planHere ? <><button className="button primary" onClick={()=>planHere('to')}><ArrowRight size={17} aria-hidden="true"/>設為終點</button>
         <button className="button secondary" onClick={()=>planHere('from')}><MapPin size={17} aria-hidden="true"/>設為起點</button></>

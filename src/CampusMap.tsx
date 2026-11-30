@@ -10,7 +10,7 @@ import { isLiveLocation, withinLocationCoverage } from './device-location'
 import type { DeviceLocationSession } from './device-location'
 import { useDeviceLocation } from './useDeviceLocation'
 import LocationControls from './LocationControls'
-import {categoryLabels,findPlaces,isTaipeiCityPlace} from './places'
+import {categoryLabels,findPlaces,isOfficialCampusPlace,isTaipeiCityPlace} from './places'
 import { reportMatchesSegment, slopeStyle } from './road-conditions'
 import { mapThemes, ThemeChooser, ThemeLegend } from './MapThemes'
 import { groupFieldMarkers } from './field-marker-groups'
@@ -30,7 +30,7 @@ interface Props {
   onLocationActivity?:()=>void; locationSession?:DeviceLocationSession
   catalogPlaces?:CatalogPlace[];catalogCategory?:CatalogCategory;catalogQuery?:string;selectedPlaceId?:string;discoveryActive?:boolean
   onSelectPlace?:(id:string)=>void;onReturnRoutes?:()=>void
-  fieldGroupIds?: string[]; onSelectFieldGroup?: (ids: string[]) => void
+  placeGroupIds?: string[]; onSelectPlaceGroup?: (ids: string[], category: 'field' | 'building') => void
   mapTheme?:MapTheme;onThemeChange?:(theme:MapTheme)=>void
   communityFocus?:{coordinate:Coordinate;request:number}
   planner?: PlannerMapOverlay
@@ -38,7 +38,7 @@ interface Props {
   onCancelPlannerPick?: () => void
 }
 const latlng = (p: Coordinate): L.LatLngTuple => [p[1], p[0]]
-const fieldGroupIncludes = (place: CatalogPlace, ids?: string[]) => !ids || ids.includes(place.id)
+const placeGroupIncludes = (place: CatalogPlace, ids?: string[]) => !ids || ids.includes(place.id)
 export const colors = { 'walk-out': '#205db6', 'walk-back': '#985a23', gentle: '#205db6', direct: '#985a23', survey: '#205db6' }
 
 export default function CampusMap(props: Props) {
@@ -80,8 +80,8 @@ export default function CampusMap(props: Props) {
   const showFacilities=theme==='facilities'||(theme==='routes'&&showRamps)
   const catalogMatches=useMemo(() => {
     const matches = props.catalogPlaces ? findPlaces(props.catalogPlaces, props.catalogQuery, props.catalogCategory) : []
-    return matches.filter(place => fieldGroupIncludes(place, props.fieldGroupIds))
-  },[props.catalogPlaces,props.catalogQuery,props.catalogCategory,props.fieldGroupIds])
+    return matches.filter(place => placeGroupIncludes(place, props.placeGroupIds))
+  },[props.catalogPlaces,props.catalogQuery,props.catalogCategory,props.placeGroupIds])
   const showWalkedPoints = props.mode === 'demo' && props.routes.some(route => route.walked)
   const simulatedSlopes = props.routes.some(route => route.kind === 'demo' && !route.walked)
   const viewingFieldPoints = props.catalogCategory === 'field' ||
@@ -124,7 +124,7 @@ export default function CampusMap(props: Props) {
     if(!map||!current.discoveryActive||!current.catalogPlaces)return false
     const place=current.catalogPlaces.find(p=>p.id===current.selectedPlaceId)
     const points=place?[place]:fitResults ? findPlaces(current.catalogPlaces,current.catalogQuery,current.catalogCategory)
-      .filter(point => fieldGroupIncludes(point, current.fieldGroupIds)) : []
+      .filter(point => placeGroupIncludes(point, current.placeGroupIds)) : []
     if(!points.length)return false
     const padding=visiblePadding()
     if(!padding.usable)return false
@@ -177,6 +177,7 @@ export default function CampusMap(props: Props) {
     const pane = map.createPane('campusContext')
     pane.style.zIndex = '210'
     pane.style.pointerEvents = 'none'
+    map.createPane('campusBuildings').style.zIndex = '370'
     if (props.campus.context) {
       L.geoJSON(props.campus.context, {
         pane: 'campusContext', interactive: false,
@@ -191,7 +192,7 @@ export default function CampusMap(props: Props) {
     }
     wmsRef.current = L.tileLayer.wms('https://map.ntu.edu.tw/geoNtuPublic/wms', {
       layers: 'gis:building_incamp,gis:ntu_road', format: 'image/png', transparent: true,
-      bounds: L.latLngBounds([25.012, 121.531], [25.023, 121.544]),
+      bounds: L.latLngBounds([25.009, 121.529], [25.025, 121.549]),
       version: '1.1.1', opacity: .26, maxZoom: 20, attribution: '<a href="https://map.ntu.edu.tw/" target="_blank" rel="noopener noreferrer">臺大校園 WMS</a>',
     })
     wmsRef.current.on('tileerror', () => setCampusError(true))
@@ -328,17 +329,35 @@ export default function CampusMap(props: Props) {
     const group=buildingClicksRef.current
     if(!group)return
     group.clearLayers()
-    if(!props.catalogPlaces||!props.campus.context||mapPicking)return
-    const placeFor=(feature:GeoJSON.Feature)=>props.catalogPlaces?.find(p=>p.contextId===String(feature.id)||p.routePlaceId&&(p.name===feature.properties?.name||p.aliases.includes(feature.properties?.name)))
+    if(!props.catalogPlaces||mapPicking||zoom<16)return
+    const official:GeoJSON.FeatureCollection = {type:'FeatureCollection',features:props.catalogPlaces.flatMap(place=>place.campusFootprint ? [{
+      type:'Feature' as const, id:place.id, geometry:place.campusFootprint, properties:{name:place.name},
+    }] : [])}
+    const open = (id:string,layer:L.Layer) => layer.on('click',(event:L.LeafletMouseEvent)=>{
+      L.DomEvent.stopPropagation(event)
+      actions.current.onSelectPlace?.(id)
+    })
+    if (official.features.length) L.geoJSON(official,{
+      pane:'campusBuildings', attribution:'<a href="https://map.ntu.edu.tw/ntuga/login.htm" target="_blank" rel="noopener noreferrer">臺大建物圖資</a>',
+      style:{className:'campus-building-shape', color:'#7d8b97', weight:1, opacity:baseError ? .55 : 0, fillColor:'#316096', fillOpacity:baseError ? .12 : .01},
+      onEachFeature:(feature,layer)=>open(String(feature.id),layer),
+    }).addTo(group)
+    if (!props.campus.context) return
+    const byContext=new Map(props.catalogPlaces.filter(place=>place.contextId&&!place.campusFootprint)
+      .map(place=>[place.contextId,place]))
+    const endpoints=props.catalogPlaces.filter(place=>place.routePlaceId&&!place.campusFootprint)
+    const placeFor=(feature:GeoJSON.Feature)=>byContext.get(String(feature.id))??
+      endpoints.find(place=>place.name===feature.properties?.name||place.aliases.includes(feature.properties?.name))
     L.geoJSON(props.campus.context,{
+      pane:'campusBuildings',
       filter:feature=>!!placeFor(feature),
       style:{stroke:false,fillColor:'#205db6',fillOpacity:.015},
       onEachFeature:(feature,layer)=>{
         const place=placeFor(feature)
-        if(place)layer.on('click',(event:L.LeafletMouseEvent)=>{L.DomEvent.stopPropagation(event);actions.current.onSelectPlace?.(place.id)})
+        if(place)open(place.id,layer)
       },
     }).addTo(group)
-  },[props.catalogPlaces,props.campus,mapPicking])
+  },[props.catalogPlaces,props.campus,mapPicking,zoom,baseError])
 
   useEffect(()=>{
     const group=placesRef.current
@@ -362,7 +381,7 @@ export default function CampusMap(props: Props) {
     }
     const selected=props.catalogPlaces.find(p=>p.id===props.selectedPlaceId)
     if(selected){
-      const feature=props.campus.context?.features.find(f=>selected.contextId===String(f.id)||selected.routePlaceId&&(selected.name===f.properties?.name||selected.aliases.includes(f.properties?.name)))
+      const feature=selected.campusFootprint??props.campus.context?.features.find(f=>selected.contextId===String(f.id)||selected.routePlaceId&&(selected.name===f.properties?.name||selected.aliases.includes(f.properties?.name)))
       if(feature)L.geoJSON(feature,{interactive:false,style:{color:'#205db6',weight:2,fillColor:'#5798e2',fillOpacity:.17}}).addTo(group)
     }
     const filtered=!!props.catalogCategory||!!props.catalogQuery?.trim()
@@ -378,15 +397,17 @@ export default function CampusMap(props: Props) {
       if (theme === 'facilities') return place.category !== 'building' && place.category !== 'landmark'
       if (zoom >= 17 && (place.sourceId === 'taipei-metro' || place.sourceId === 'taipei-toilets')) return true
       return !!place.routePlaceId || showFacilities && place.category === 'ramp' ||
-        zoom >= 17 && place.category === 'landmark' || zoom >= 19 && place.category === 'building'
+        zoom >= 17 && place.category === 'landmark' ||
+        place.category === 'building' && zoom >= (isOfficialCampusPlace(place) ? 17 : 19)
     })
-    const clusterable = props.onSelectFieldGroup
-      ? shown.filter(place => place.category === 'field' && place.id !== props.selectedPlaceId)
-      : []
-    const groups = groupFieldMarkers(clusterable, coordinate => map.latLngToLayerPoint(latlng(coordinate)))
+    const groups=props.onSelectPlaceGroup ? (['field','building'] as const).flatMap(category=>{
+      const clusterable=shown.filter(place=>place.category===category && !place.routePlaceId &&
+        place.id!==props.selectedPlaceId && markerFits(latlng(place.coordinate)))
+      return groupFieldMarkers(clusterable, coordinate=>map.latLngToLayerPoint(latlng(coordinate)))
+        .filter(members=>members.length>1).map(members=>({category,members}))
+    }) : []
     const groupedIds = new Set<string>()
-    for (const members of groups) {
-      if (members.length < 2) continue
+    for (const {category,members} of groups) {
       const center = L.point(0, 0)
       for (const place of members) {
         const pixel = map.latLngToLayerPoint(latlng(place.coordinate))
@@ -395,23 +416,24 @@ export default function CampusMap(props: Props) {
       }
       const coordinate = map.layerPointToLatLng(center)
       if (!markerFits(coordinate)) continue
-      const kinds = [...new Set(members.map(place => fieldObservation(place.id)?.kind ?? 'general'))]
-      const label = `查看 ${members.length} 個實勘點，${kinds.map(kind => fieldKinds[kind].label).join('、')}`
+      const kinds = category==='field' ? [...new Set(members.map(place => fieldObservation(place.id)?.kind ?? 'general'))] : []
+      const label = category==='building' ? `查看 ${members.length} 棟校園建物`
+        : `查看 ${members.length} 個實勘點，${kinds.map(kind => fieldKinds[kind].label).join('、')}`
       const badge = document.createElement('span')
       badge.setAttribute('aria-hidden', 'true')
       const count = document.createElement('b')
       count.textContent = String(members.length)
       const symbols = document.createElement('small')
-      symbols.textContent = kinds.map(kind => fieldKinds[kind].symbol).join('')
+      symbols.textContent = category==='building' ? '館' : kinds.map(kind => fieldKinds[kind].symbol).join('')
       badge.append(count, symbols)
       const icon = L.divIcon({
-        className: 'catalog-map-marker field-cluster', html: badge,
+        className: `catalog-map-marker field-cluster ${category==='building'?'building-cluster':''}`, html: badge,
         iconSize: [44, 44], iconAnchor: [22, 22],
       })
-      const marker = L.marker(coordinate, { icon, keyboard: true, title: label, zIndexOffset: 270, bubblingMouseEvents: false }).addTo(group)
+      const marker = L.marker(coordinate, { icon, keyboard: true, title: label, zIndexOffset: category==='building'?80:270, bubblingMouseEvents: false }).addTo(group)
       const ids = members.map(place => place.id)
       ids.forEach(id => groupedIds.add(id))
-      const open = () => actions.current.onSelectFieldGroup?.(ids)
+      const open = () => actions.current.onSelectPlaceGroup?.(ids,category)
       marker.on('click', open)
       const target = marker.getElement()
       target?.setAttribute('aria-label', label)
@@ -439,10 +461,10 @@ export default function CampusMap(props: Props) {
       const element=document.createElement('span')
       element.textContent=kind?.symbol ?? ({building:'館',toilet:'廁',elevator:'梯',water:'水',rest:'休',ramp:'坡',landmark:'景',field:'記'} as const)[place.category]
       element.setAttribute('aria-hidden','true')
-      const icon=L.divIcon({className:`catalog-map-marker ${field ? `field-marker field-kind-${field.kind}` : ''} ${active?'selected':''}`,html:element,iconSize:[44,44],iconAnchor:[22,22]})
+      const icon=L.divIcon({className:`catalog-map-marker ${field ? `field-marker field-kind-${field.kind}` : place.category==='building'?'building-marker':''} ${active?'selected':''}`,html:element,iconSize:[44,44],iconAnchor:[22,22]})
       const label=document.createElement('span')
       label.textContent=place.level && field ? `${place.name}（${place.level}示意）` : place.name
-      const marker=L.marker(latlng(place.coordinate),{icon,keyboard:true,title:place.name,zIndexOffset:active?850:100,bubblingMouseEvents:false}).bindTooltip(label,{permanent:active,direction:'top',offset:[0,-18],className:'catalog-place-label'}).addTo(group)
+      const marker=L.marker(latlng(place.coordinate),{icon,keyboard:true,title:place.name,zIndexOffset:active?850:place.routePlaceId?240:place.category==='building'?60:100,bubblingMouseEvents:false}).bindTooltip(label,{permanent:active,direction:'top',offset:[0,-18],className:'catalog-place-label'}).addTo(group)
       marker.on('click',()=>actions.current.onSelectPlace?.(place.id))
       const target=marker.getElement()
       target?.setAttribute('aria-label',`開啟${field ? '實勘點' : '公開地點'} ${label.textContent}，${kind?.label ?? categoryLabels[place.category]}`)
@@ -456,7 +478,7 @@ export default function CampusMap(props: Props) {
     device.session.setFollowing(false)
     const timer=window.setTimeout(() => focusPlace(), 220)
     return()=>clearTimeout(timer)
-  },[props.selectedPlaceId,props.catalogCategory,props.catalogQuery,props.catalogPlaces,props.discoveryActive,props.fieldGroupIds,device.session])
+  },[props.selectedPlaceId,props.catalogCategory,props.catalogQuery,props.catalogPlaces,props.discoveryActive,props.placeGroupIds,device.session])
 
   useEffect(()=>{
     const group=communityRef.current
