@@ -301,7 +301,7 @@ export default function PlannerPanel(props: Props) {
         </div>
         {hasCampusStreetReview && <RouteLegConditions key={selected.id} legs={selected.legs} buildings={buildings} street={street}
           role={travelRole} activeId={props.locatedLegId} onLocate={props.onLocateLeg} onField={props.onField} />}
-        {hasCampusStreetReview && <RouteEvidencePhotos coordinates={selected.coordinates} places={props.places} onField={props.onField} index={streetIndex} failed={streetFailed} />}
+        {hasCampusStreetReview && <RouteEvidencePhotos key={selected.id} coordinates={selected.coordinates} places={props.places} onField={props.onField} index={streetIndex} failed={streetFailed} />}
         {hasCampusStreetReview && <div className="place-evidence-actions">
           <button type="button" className="button secondary" onClick={()=>props.onRouteEvidence(selected)} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />查看整條路線的街景</button>
         </div>}

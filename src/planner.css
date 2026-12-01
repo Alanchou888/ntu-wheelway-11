@@ -113,6 +113,10 @@
 .planner-street-playback svg { flex: none; margin-top: 2px; }
 .planner-street-playback strong { display: block; font-size: 14px; }
 .planner-street-playback p { color: #334c66; }
+.planner-route-street-controls { display: grid; gap: 5px; padding: 9px; border: 1px solid #a9c5e7; border-radius: 8px; background: #eef5fd; }
+.planner-route-street-controls > strong { font-size: 15px; }
+.planner-route-street-controls > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.planner-route-street-controls .button { min-height: 44px; padding: 4px 8px; font-size: 12px; }
 .planner-photo-card iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; background: #eef2f6; }
 .planner-photo-card > :is(a, button) { justify-self: start; min-height: 44px; display: inline-flex; align-items: center; }
 .planner-route-notes { margin: 10px 0; }

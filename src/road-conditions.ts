@@ -4,11 +4,13 @@ import type { CommunityReport, CommunitySegment } from './community-model'
 import { gradeTier, slopeTiers } from './slope-reference'
 
 // Coordinates are [longitude, latitude]. Local projection is sufficient for campus distances.
-export function projectOntoLine(point: Coordinate, line: Coordinate[]): { coordinate: Coordinate; offsetM: number } {
+export function projectOntoLine(point: Coordinate, line: Coordinate[]) {
   const xScale = 111_320 * Math.cos(point[1] * Math.PI / 180)
   const yScale = 111_320
   let offsetM = Infinity
   let coordinate = point
+  let segmentIndex = 0
+  let fraction = 0
   for (let i = 1; i < line.length; i++) {
     const a = [(line[i - 1][0] - point[0]) * xScale, (line[i - 1][1] - point[1]) * yScale]
     const b = [(line[i][0] - point[0]) * xScale, (line[i][1] - point[1]) * yScale]
@@ -17,10 +19,12 @@ export function projectOntoLine(point: Coordinate, line: Coordinate[]): { coordi
     const offset = Math.hypot(a[0] + t * dx, a[1] + t * dy)
     if (offset < offsetM) {
       offsetM = offset
+      segmentIndex = i - 1
+      fraction = t
       coordinate = [line[i - 1][0] + t * (line[i][0] - line[i - 1][0]), line[i - 1][1] + t * (line[i][1] - line[i - 1][1])]
     }
   }
-  return { coordinate, offsetM }
+  return { coordinate, offsetM, segmentIndex, fraction }
 }
 
 export function distanceToLineM(point: Coordinate, line: Coordinate[]): number {

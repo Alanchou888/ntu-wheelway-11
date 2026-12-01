@@ -14,6 +14,7 @@ import { routeMeasurementRequests } from '../src/route-measurement-requests'
 import { legShowcase, routePavement } from '../src/route-showcase'
 import { matchPavementFrames, pavementFrames } from '../src/route-street-pavement'
 import type { StreetReviewPoint } from '../src/street-evidence'
+import { routeStreetFrames } from '../src/street-evidence'
 import type { Coordinate } from '../src/types'
 import { buildWalkedRoutes } from '../src/walked-routes'
 
@@ -64,6 +65,16 @@ function report(patch: Partial<CommunityReport> = {}): CommunityReport {
 }
 
 describe('outdoor routing', () => {
+  it('orders street previews by travel direction and excludes points off the chosen route', () => {
+    const point = (id: string, coordinate: Coordinate): StreetReviewPoint => ({
+      id, coordinate, kind: 'camera', name: id, table: 'photos-6', row: 1,
+      links: [`https://www.mapillary.com/app/?pKey=${id}`],
+    })
+    const cameras = [point('100001', b), point('100002', a), point('100003', north)]
+    expect(routeStreetFrames(cameras, [a, junction, b]).map(frame => frame.key)).toEqual(['100002', '100001'])
+    expect(routeStreetFrames(cameras, [b, junction, a]).map(frame => frame.key)).toEqual(['100001', '100002'])
+  })
+
   it('summarizes campus pavement without promoting examples to network tags', () => {
     const demo = planRoutes(network([road(2, [0, 2])]), a, b, 'comfort')
     if (demo.status !== 'ok') throw new Error(demo.status)

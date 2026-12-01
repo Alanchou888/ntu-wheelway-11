@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
-import { Play } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
 import PhotoGallery from './PhotoGallery'
-import { mapillaryKey, streetEvidenceDistance, streetEvidenceRadiusM, streetReviewDataRoot } from './street-evidence'
+import { routeStreetFrames, streetEvidenceDistance, streetReviewDataRoot } from './street-evidence'
 import type { StreetReviewIndex } from './street-evidence'
 import type { CatalogPlace, Coordinate } from './types'
 
@@ -40,35 +40,59 @@ export function useStreetReviewIndex(enabled: boolean) {
 export default function RouteEvidencePhotos({ coordinates, places, onField, index, failed }: Props) {
   const headingId = useId()
   const playbackHintId = useId()
-  const { street, field } = useMemo(() => {
+  const frames = useMemo(() => routeStreetFrames(index?.points ?? [], coordinates), [coordinates, index])
+  const field = useMemo(() => {
     const distance = (point: Coordinate) => streetEvidenceDistance(point, { name: '', coordinates })
-    const street = index?.points.flatMap(point => {
-      if (point.kind !== 'camera') return []
-      const distanceM = distance(point.coordinate)
-      if (distanceM > streetEvidenceRadiusM) return []
-      const link = point.links.find(link => mapillaryKey(link))
-      const key = link && mapillaryKey(link)
-      return link && key ? [{ point, link, key, distanceM }] : []
-    }).sort((a, b) => a.distanceM - b.distanceM)[0]
-    const field = places.filter(place => place.category === 'field' && place.photos.length > 0)
+    return places.filter(place => place.category === 'field' && place.photos.length > 0)
       .map(place => ({ place, distanceM: distance(place.coordinate) }))
       .filter(item => item.distanceM <= 150)
       .sort((a, b) => a.distanceM - b.distanceM)[0]
-    return { street, field }
-  }, [coordinates, index, places])
+  }, [coordinates, places])
+  const [step, setStep] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const [loadedKey, setLoadedKey] = useState('')
+  const street = frames[step]
+  const ordered = frames.length > 1
+  const atEnd = step >= frames.length - 1
+  const advancing = playing && !atEnd
+  useEffect(() => {
+    if (!advancing || !street || loadedKey !== street.key) return
+    const timeout = window.setTimeout(() => setStep(step + 1), 6500)
+    return () => window.clearTimeout(timeout)
+  }, [advancing, street, loadedKey, step])
+  function move(direction: number) {
+    setPlaying(false)
+    setStep(step + direction)
+  }
   const distanceLabel = (distanceM: number) => distanceM < 1 ? '在路線上' : `距路線約 ${Math.round(distanceM)} 公尺`
 
   return <section className="planner-route-photos" aria-labelledby={headingId}>
     <h3 id={headingId}>沿途街景與照片</h3>
-    {street ? <div className="planner-photo-card" key={street.key}>
+    {street ? <div className="planner-photo-card">
+      {ordered && <div className="planner-route-street-controls">
+        <strong>A → B 街景預覽</strong>
+        <p role="status" aria-live={advancing ? 'off' : 'polite'}>第 {step + 1}／{frames.length} 個取景點 · 路線約 {Math.round(street.alongM)} 公尺處</p>
+        <div role="group" aria-label="按路線順序查看街景">
+          <button className="button secondary" type="button" disabled={step === 0} onClick={() => move(-1)}><ChevronLeft size={16} aria-hidden="true" />上一站</button>
+          <button className="button primary" type="button" onClick={() => {
+            if (advancing) { setPlaying(false); return }
+            if (atEnd) setStep(0)
+            setPlaying(true)
+          }}>{advancing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} fill="currentColor" aria-hidden="true" />}
+            {advancing ? '暫停' : atEnd ? '重播 A → B' : '播放 A → B'}
+          </button>
+          <button className="button secondary" type="button" disabled={atEnd} onClick={() => move(1)}>下一站<ChevronRight size={16} aria-hidden="true" /></button>
+        </div>
+      </div>}
       <p><strong>Mapillary 街景</strong> · 取景點{distanceLabel(street.distanceM)}{street.point.date && ` · ${street.point.date}`}</p>
       {reviewedPavement[street.key] && <p><strong>街景判讀</strong> · {reviewedPavement[street.key]}</p>}
       <div className="planner-street-playback" id={playbackHintId}>
         <Play size={17} fill="currentColor" aria-hidden="true" />
-        <div><strong>街景可以播放</strong><p>按畫面上方的 ▶，沿拍攝路線往前看。</p></div>
+        <div><strong>{ordered ? '照片保留原本的鏡頭朝向' : '街景可以播放'}</strong>
+          <p>畫面內的 ▶ 依拍攝順序。要反向播放，可打開 ▶ 旁的直條調整方向。</p></div>
       </div>
-      <iframe src={`https://www.mapillary.com/embed?image_key=${street.key}&style=photo`}
-        title="Mapillary 街景播放器" aria-describedby={playbackHintId} loading="lazy" referrerPolicy="strict-origin" />
+      <iframe key={street.key} src={`https://www.mapillary.com/embed?image_key=${street.key}&style=photo`}
+        onLoad={() => setLoadedKey(street.key)} title="Mapillary 街景播放器" aria-describedby={playbackHintId} loading="lazy" referrerPolicy="strict-origin" />
       <a href={street.link} target="_blank" rel="noreferrer">開啟 Mapillary 原圖</a>
     </div> : <p className="planner-source-note" role="status">{failed ? '街景清單暫時無法載入。' : index ? '這條路線附近沒有可直接預覽的街景。' : '正在找路線附近的街景…'}</p>}
     {field && <div className="planner-photo-card" key={field.place.id}>

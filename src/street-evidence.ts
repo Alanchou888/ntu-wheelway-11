@@ -1,4 +1,4 @@
-import { distanceToLineM } from './road-conditions'
+import { distanceToLineM, projectOntoLine } from './road-conditions'
 import { distance } from './routes'
 import type { Coordinate } from './types'
 
@@ -38,6 +38,45 @@ export function inStreetReviewArea([lon, lat]: Coordinate): boolean {
 
 export function streetEvidenceDistance(point: Coordinate, { coordinates }: StreetReviewFocus): number {
   return coordinates.length === 1 ? distance(point, coordinates[0]) : distanceToLineM(point, coordinates)
+}
+
+interface RouteStreetFrame {
+  point: StreetReviewPoint
+  link: string
+  key: string
+  distanceM: number
+  alongM: number
+  score: number
+}
+
+export function routeStreetFrames(points: StreetReviewPoint[], coordinates: Coordinate[]) {
+  if (coordinates.length < 2) return []
+  const cumulative = [0]
+  for (let i = 1; i < coordinates.length; i++) cumulative.push(cumulative[i - 1] + distance(coordinates[i - 1], coordinates[i]))
+  const total = cumulative.at(-1)!
+  const count = Math.max(2, Math.min(8, Math.ceil(total / 65)))
+  const slotLength = total / count || 1
+  const samples = new Map<number, RouteStreetFrame>()
+  let closest: RouteStreetFrame | undefined
+  for (const point of points) {
+    if (point.kind !== 'camera') continue
+    const { offsetM: distanceM, segmentIndex, fraction } = projectOntoLine(point.coordinate, coordinates)
+    if (distanceM > streetEvidenceRadiusM) continue
+    const link = point.links.find(mapillaryKey)
+    const key = link && mapillaryKey(link)
+    if (!link || !key) continue
+    const alongM = cumulative[segmentIndex] + (cumulative[segmentIndex + 1] - cumulative[segmentIndex]) * fraction
+    const slot = Math.min(count - 1, Math.floor(alongM / slotLength))
+    const score = distanceM + Math.abs(alongM - (slot + .5) * slotLength) * .12
+    const frame = { point, link, key, distanceM, alongM, score }
+    if (!closest || distanceM < closest.distanceM) closest = frame
+    if (distanceM > 12) continue
+    if (score < (samples.get(slot)?.score ?? Infinity)) samples.set(slot, frame)
+  }
+  const ordered = [...samples.values()].sort((a, b) => a.alongM - b.alongM)
+  const unique = [...new Map(ordered.map(frame => [frame.key, frame])).values()]
+    .filter((frame, index, all) => !index || frame.alongM - all[index - 1].alongM >= 8)
+  return unique.length > 1 ? unique : closest ? [closest] : []
 }
 
 // Join the identifiers from the workbook. A nearby image alone is not a road match.
