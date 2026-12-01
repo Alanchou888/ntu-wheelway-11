@@ -29,6 +29,7 @@ import { BoyaFloorPlan, boyaFloorPointIds } from './BoyaFloorPlan'
 import { fieldObservation } from './field-observations'
 import type { FieldObservation } from './field-observations'
 import PlannerPanel from './PlannerPanel'
+import type { tripProgress } from './trip-progress'
 import { DeviceLocationSession } from './device-location'
 import PlannerDraftDialog from './PlannerDraftDialog'
 import { initialPlan, planEndpoint } from './planning-params'
@@ -165,6 +166,7 @@ type PanelView = { size: SheetSize; scrollTop: number; focusId?: string }
 export default function App() {
   const [state, setState] = useState(() => publicNavigation(fromHash(window.location.hash)))
   const [locationSession] = useState(() => new DeviceLocationSession(navigator.geolocation, window.isSecureContext))
+  const [trip, setTrip] = useState<{ progress?: ReturnType<typeof tripProgress> }>()
   const { campus, loading, loadError, retryCampus } = useCampusData()
   const placeData = usePlaceCatalog(campus)
   const catalog = placeData.catalog
@@ -660,7 +662,10 @@ export default function App() {
               onStreetReview={leg => openStreetReview({ name: leg.name, coordinates: leg.coordinates })}
               onRouteEvidence={route => openStreetReview({ name: '整條路線的沿途街景', coordinates: route.coordinates })}
               onDraft={() => { tour.pause(); setDraftCoordinate(undefined); setDraftRoute(planned) }}
-              locationSession={locationSession} />
+              locationSession={locationSession} onTripChange={(active, progress) => {
+                if (active && !trip && mobile) setSheetSize('half')
+                setTrip(active ? { progress } : undefined)
+              }} />
               : resolved.problem ? <UnavailableRoute problem={resolved.problem} onCompare={showDirections} onRoute={() => { if (selected) openRoute(selected) }} />
               : state.screen === 'compare' ? renderHome('panel-heading')
               : selected && <>
@@ -757,6 +762,7 @@ export default function App() {
         } : undefined}
         plannerPickError={plannerPickError} onCancelPlannerPick={cancelPlannerPick}
         locationSession={locationSession}
+        trip={planning ? trip : undefined}
         onLocationActivity={() => { tour.pause(); tour.setFollowing(false) }}
         preview={tourRoute && tour.engaged && tour.position && !tour.position.leg.segment.approximate ? { coordinate: tour.position.coordinate, following: tour.following, reducedMotion: tour.reducedMotion, playing: tour.playing } : undefined}
         onMapDrag={() => { if (tour.engaged && tour.following) tour.setFollowing(false) }}

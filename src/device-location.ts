@@ -1,7 +1,7 @@
 import type { Coordinate } from './types'
 
 export const LOCATION_FRESH_MS = 30_000
-export interface DeviceFix { coordinate: Coordinate; accuracyM: number; timestamp: number }
+export interface DeviceFix { coordinate: Coordinate; accuracyM: number; timestamp: number; heading?: number }
 export interface LocationSnapshot {
   status: 'off' | 'requesting' | 'tracking' | 'paused' | 'error'
   fix: DeviceFix | null; following: boolean; message: string; now: number; focusRequest: number
@@ -12,7 +12,9 @@ export function parseDeviceFix(position: GeolocationPosition, now: number): Devi
   const { longitude, latitude, accuracy } = position.coords
   if (![longitude, latitude, accuracy, position.timestamp].every(Number.isFinite) || Math.abs(longitude) > 180 || Math.abs(latitude) > 90 || accuracy < 0 || accuracy > 20_000_000) throw new Error('裝置回傳的位置無法使用，請重新定位。')
   if (position.timestamp > now + 5000 || now - position.timestamp > LOCATION_FRESH_MS) throw new Error('裝置回傳的位置已過期，請重新定位。')
-  return { coordinate: [longitude, latitude], accuracyM: accuracy, timestamp: position.timestamp }
+  const heading = position.coords.heading
+  return { coordinate: [longitude, latitude], accuracyM: accuracy, timestamp: position.timestamp,
+    ...(heading !== null && Number.isFinite(heading) && heading >= 0 && heading < 360 ? { heading } : {}) }
 }
 
 export function isLiveLocation(state: LocationSnapshot) {

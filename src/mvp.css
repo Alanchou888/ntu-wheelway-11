@@ -272,3 +272,30 @@
   .mvp .walked-route-picker button { gap: 5px; padding-inline: 7px; }
   .mvp .demo-route-chevron { display: none; }
 }
+.trip-compass { position: relative; }
+.trip-orientations { position: absolute; right: calc(100% + 8px); top: 0; width: 150px; z-index: 1; padding: 6px; border: 1px solid #bdccdc; border-radius: 10px; background: white; color: #253b54; box-shadow: 0 3px 12px #173a6320; }
+.trip-orientations small { display: block; padding: 5px 8px; }
+.trip-orientations button { display: block; width: 100%; min-height: 44px; padding: 5px 8px; text-align: start; border-radius: 5px; color: inherit; }
+.trip-orientations button[aria-pressed='true'] { background: #dceaff; font-weight: 700; }
+.trip-map .location-status-chip, .trip-map .map-north, .trip-map .device-location-label { display: none; }
+.trip-map .trip-ahead-line { filter: drop-shadow(0 0 2px white); }
+.device-location-marker.has-heading i { position: absolute; left: 8px; top: -8px; width: 16px; height: 15px; background: #146cda; clip-path: polygon(50% 0, 100% 100%, 50% 72%, 0 100%); }
+@media (max-width: 700px) {
+  .mvp .map-shell .map-actions { flex-direction: column; align-items: end; }
+  .mvp .map-shell .map-theme-tool span { display: none; }
+  .mvp .map-shell .map-theme-tool { width: 44px; padding-inline: 0; }
+  .mvp .map-shell .mobile-map-zoom { display: none; }
+  .mvp .map-shell .location-status-chip { display: none; }
+  .mvp .route-workspace.has-discovery .place-category-strip { gap: 5px; }
+  .mvp .route-workspace.has-discovery .place-category-strip button { padding-inline: 9px; }
+  .mvp .planner-panel:has(.trip-navigation) > :is(h1, .planner-settings-toggle) { display: none; }
+  .mvp .trip-navigation { padding: 10px; margin-block: 0 10px; }
+  .mvp .trip-navigation h3 { font-size: 15px; margin: 0 0 5px; }
+  .mvp .trip-navigation p { margin: 5px 0; }
+  .mvp .trip-actions { margin: 6px 0 0; gap: 4px; }
+  .mvp .trip-actions .button { font-size: 12px; padding-inline: 4px; white-space: nowrap; gap: 3px; }
+}
+.layer-mobile-zoom { display: none; }
+@media (max-width: 700px) {
+  .layer-mobile-zoom { display: flex; gap: 6px; padding-block: 5px; }
+}

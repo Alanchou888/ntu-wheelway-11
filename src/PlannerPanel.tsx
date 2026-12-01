@@ -25,6 +25,7 @@ import type { LocatedPavementFrame } from './route-street-pavement'
 import RouteEvidencePhotos, { useStreetReviewIndex } from './RouteEvidencePhotos'
 import RouteLegConditions from './RouteLegConditions'
 import TripNavigation from './TripNavigation'
+import type { tripProgress } from './trip-progress'
 import type { DeviceLocationSession } from './device-location'
 import './planner.css'
 
@@ -189,6 +190,7 @@ interface Props {
   onRouteEvidence: (route: PlannedRoute) => void
   onRetry: () => void; onDraft: () => void
   locationSession: DeviceLocationSession
+  onTripChange: (active: boolean, progress?: ReturnType<typeof tripProgress>) => void
 }
 
 export default function PlannerPanel(props: Props) {
@@ -255,7 +257,7 @@ export default function PlannerPanel(props: Props) {
       ? <p className="planner-message">選好起終點後，地圖會自動算出路線。</p>
       : result.status !== 'ok' ? <p className="planner-message" role="alert">{failures[result.status]}</p> : selected && <>
         <TripNavigation key={`trip-${selected.id}-${endpointKey}`} route={selected} session={props.locationSession}
-          destination={plan.end?.name ?? '終點 B'} />
+          destination={plan.end?.name ?? '終點 B'} onTripChange={props.onTripChange} />
         {mobileResults ? <>
           <div className="planner-current-route" aria-live="polite">
             <div><strong>路線 {routeNumber}</strong><span><strong>{formatDistance(selected.distanceM)}</strong> 約 {selected.estimateMinutes} 分鐘</span></div>

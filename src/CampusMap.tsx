@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {createPortal} from 'react-dom'
 import L from 'leaflet'
+import '@tomickigrzegorz/leaflet-rotate'
+import { Compass } from 'lucide-react'
+import { useTripHeading } from './trip-heading'
+import type { tripProgress } from './trip-progress'
 import { Layers3, MapPin, Minus, Plus, Scan, X, CloudOff } from 'lucide-react'
 import type { Campus, CatalogCategory, CatalogPlace, Coordinate, MapTheme, Mode, Route, Screen } from './types'
 import { bottlenecks, lineMidpoint, routeCoordinates } from './routes'
@@ -30,6 +34,7 @@ interface Props {
   communityReports?: CommunityReport[]; communitySegments?: CommunitySegment[]; onSelectCommunity?: (segmentId:string)=>void
   communityPicker?: { error: string; onPick: (point: Coordinate) => void; onCancel: () => void }
   onLocationActivity?:()=>void; locationSession?:DeviceLocationSession
+  trip?: { progress?: ReturnType<typeof tripProgress> }
   catalogPlaces?:CatalogPlace[];catalogCategory?:CatalogCategory;catalogQuery?:string;selectedPlaceId?:string;discoveryActive?:boolean
   onSelectPlace?:(id:string)=>void;onReturnRoutes?:()=>void
   placeGroupIds?: string[]; onSelectPlaceGroup?: (ids: string[], category: 'field' | 'building') => void
@@ -45,6 +50,12 @@ export const colors = { 'walk-out': '#205db6', 'walk-back': '#985a23', gentle: '
 
 export default function CampusMap(props: Props) {
   const device = useDeviceLocation(props.locationSession)
+  const tripActive = !!props.trip
+  const tripLive = tripActive && isLiveLocation(device.state)
+  const { heading, source: headingSource } = useTripHeading(tripActive, tripLive ? device.state.fix : null)
+  const [orientation, setOrientation] = useState<'heading' | 'north' | 'south'>('heading')
+  const [showCompass, setShowCompass] = useState(false)
+  const reducedMotion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
   const locationActions=useRef(device)
   locationActions.current=device
   const rootRef = useRef<HTMLDivElement>(null)
@@ -59,6 +70,8 @@ export default function CampusMap(props: Props) {
   const ownMarkerRef=useRef<L.Marker|null>(null)
   const accuracyRef=useRef<L.Circle|null>(null)
   const ownFocusRef=useRef(0)
+  const tripZoomUntil=useRef(0)
+  const tripLine = useRef<L.Polyline | null>(null)
   const fittedView = useRef('')
   const inspectedSegment = useRef('')
   const actions = useRef(props)
@@ -117,7 +130,18 @@ export default function CampusMap(props: Props) {
     const map=mapRef.current, current=locationActions.current.state
     if(!map||!current.fix||!isLiveLocation(current))return
     const padding=visiblePadding()
+    if(resetZoom && actions.current.trip && padding.usable) {
+      const zoom = 19
+      const point = map.project(latlng(current.fix.coordinate), zoom)
+      const offset = L.point((padding.topLeft[0] - padding.bottomRight[0]) / 2,
+        (padding.topLeft[1] - padding.bottomRight[1]) / 2 + 20)
+      const center = map.unproject(point.subtract(offset), zoom)
+      if (reducedMotion) map.setView(center, zoom, { animate: false })
+      else { tripZoomUntil.current = performance.now() + 700; map.flyTo(center, zoom, { duration: .65 }) }
+      return
+    }
     if(resetZoom)map.setZoom(17,{animate:false})
+    if (actions.current.trip && performance.now() < tripZoomUntil.current) return
     if(padding.usable)map.panInside(latlng(current.fix.coordinate),{paddingTopLeft:padding.topLeft,paddingBottomRight:padding.bottomRight,animate:false})
   }
 
@@ -160,7 +184,8 @@ export default function CampusMap(props: Props) {
 
   useEffect(() => {
     if (!rootRef.current) return
-    const map = L.map(rootRef.current, { zoomControl: false, minZoom: 11, maxZoom: 20, scrollWheelZoom: true, attributionControl: true }).setView([25.0182, 121.5386], 17)
+    const map = L.map(rootRef.current, { zoomControl: false, minZoom: 11, maxZoom: 20, scrollWheelZoom: true,
+      attributionControl: true, rotate: true, rotateControl: false, touchRotate: false }).setView([25.0182, 121.5386], 17)
     mapRef.current = map
     fittedView.current = ''
     inspectedSegment.current = ''
@@ -181,10 +206,11 @@ export default function CampusMap(props: Props) {
     }).addTo(map)
     base.on('tileerror', () => setBaseError(true))
     // Keep a small attributed vector backdrop usable when external tiles fail.
-    const pane = map.createPane('campusContext')
+    const rotatedPanes = map.getPane('overlayPane')?.parentElement ?? undefined
+    const pane = map.createPane('campusContext', rotatedPanes)
     pane.style.zIndex = '210'
     pane.style.pointerEvents = 'none'
-    map.createPane('campusBuildings').style.zIndex = '370'
+    map.createPane('campusBuildings', rotatedPanes).style.zIndex = '370'
     if (props.campus.context) {
       L.geoJSON(props.campus.context, {
         pane: 'campusContext', interactive: false,
@@ -611,24 +637,53 @@ export default function CampusMap(props: Props) {
     const state=device.state
     if(!state.fix){ownMarkerRef.current?.remove();accuracyRef.current?.remove();ownMarkerRef.current=null;accuracyRef.current=null;return}
     const live=isLiveLocation(state),color=live?'#146cda':'#6c7c8c'
-    const icon=L.divIcon({className:`device-location-marker ${live?'':'stale'}`,html:'<span></span>',iconSize:[32,32],iconAnchor:[16,16]})
+    const directional = tripLive && heading !== undefined
+    const icon=L.divIcon({className:`device-location-marker ${live?'':'stale'}${directional ? ' has-heading' : ''}`,
+      html:directional ? '<span></span><i></i>' : '<span></span>',iconSize:[32,32],iconAnchor:[16,16]})
     const label=document.createElement('span');label.textContent=live?'我的位置':'上次位置，待更新'
     if(!ownMarkerRef.current){
-      ownMarkerRef.current=L.marker(latlng(state.fix.coordinate),{icon,keyboard:false,interactive:false,zIndexOffset:700}).bindTooltip(label,{permanent:true,direction:'top',offset:[0,-15],className:'device-location-label'}).addTo(map)
+      ownMarkerRef.current=L.marker(latlng(state.fix.coordinate),{icon,keyboard:false,interactive:false,zIndexOffset:700,rotateWithView:true}).bindTooltip(label,{permanent:true,direction:'top',offset:[0,-15],className:'device-location-label'}).addTo(map)
       ownMarkerRef.current.getElement()?.setAttribute('aria-hidden','true')
       accuracyRef.current=L.circle(latlng(state.fix.coordinate),{radius:state.fix.accuracyM,color,weight:1,fillColor:color,fillOpacity:.12,interactive:false}).addTo(map)
     }else{
       ownMarkerRef.current.setLatLng(latlng(state.fix.coordinate)).setIcon(icon).setTooltipContent(label)
       accuracyRef.current?.setLatLng(latlng(state.fix.coordinate)).setRadius(state.fix.accuracyM).setStyle({color,fillColor:color})
     }
+    ownMarkerRef.current.options.rotation = directional ? heading : 0
+    ownMarkerRef.current.setLatLng(latlng(state.fix.coordinate))
     if(state.following&&live&&!props.preview?.playing&&!props.preview?.following){
       const resetZoom=ownFocusRef.current!==state.focusRequest
       ownFocusRef.current=state.focusRequest
       focusMyLocation(resetZoom)
     }
-  },[device.state,props.campus,props.layoutKey,props.preview?.playing,props.preview?.following])
+  },[device.state,props.campus,props.layoutKey,props.preview?.playing,props.preview?.following,tripLive,heading])
 
-  return <section className="map-shell" aria-label="臺大校園路線地圖" inert={props.mapObscured}>
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    const target = !tripActive ? 0 : orientation === 'south' ? 180 : orientation === 'heading' ? heading ?? 0 : 0
+    if (reducedMotion || !tripActive) { map.stopHeadingUp(); map.setBearing(-target) }
+    else if (orientation !== 'heading' || device.state.following) map.setHeading(target)
+    else map.stopHeadingUp()
+    if (!tripActive) { setOrientation('heading'); setShowCompass(false) }
+  }, [tripActive, orientation, heading, device.state.following, reducedMotion])
+
+  useEffect(() => {
+    const map = mapRef.current
+    const progress = props.trip?.progress
+    tripLine.current?.remove()
+    tripLine.current = null
+    if (!map || !progress?.accurate || progress.offRoute || progress.arrived || progress.ahead.length < 2) return
+    const pane = map.getPane('tripPath') ?? map.createPane('tripPath', map.getPane('overlayPane')?.parentElement ?? undefined)
+    pane.style.zIndex = '440'
+    pane.style.pointerEvents = 'none'
+    tripLine.current = L.polyline(progress.ahead.map(latlng), {
+      pane: 'tripPath', color: '#084fb9', weight: 11, interactive: false, className: 'trip-ahead-line',
+    }).addTo(map)
+    return () => { tripLine.current?.remove(); tripLine.current = null }
+  }, [props.trip?.progress, props.campus])
+
+  return <section className={`map-shell${tripActive ? ' trip-map' : ''}`} aria-label="臺大校園路線地圖" inert={props.mapObscured}>
     <div className={`map-canvas ${props.pickingEntrance ? 'picking-entrance' : ''} ${mapPicking ? 'planner-picking' : ''}`} ref={rootRef} role="group" aria-label="校園地圖，所有路線與路段亦可使用旁邊的清單操作" />
     {props.pickingEntrance && <div className="map-pick-note" role="status">點選入口位置，座標會填入目前草稿</div>}
     {mapPicking && <div className="planner-pick-note">
@@ -650,6 +705,20 @@ export default function CampusMap(props: Props) {
     </div>}
     {!props.planner && <div className="map-title-pill"><span>臺大公館校區</span><span className="map-title-divider" /><span className="muted">總圖書館與博雅教學館</span></div>}
     <div className="map-actions">
+      {tripActive && <div className="trip-compass">
+        <button type="button" className="map-tool" aria-label="地圖方向" aria-expanded={showCompass} onClick={() => setShowCompass(!showCompass)}><Compass size={20} aria-hidden="true" /></button>
+        {showCompass && <div className="trip-orientations" role="group" aria-label="地圖方向">
+          <small>{headingSource}</small>
+          {(['heading', 'north', 'south'] as const).map(mode => <button key={mode} type="button" aria-pressed={orientation === mode}
+            onClick={() => { setOrientation(mode); if (mode === 'heading') device.session.setFollowing(true) }}>
+            {mode === 'heading' ? '前方朝上' : mode === 'north' ? '北朝上' : '南朝上'}
+          </button>)}
+          <button type="button" onClick={() => {
+            const api = window.DeviceOrientationEvent as typeof DeviceOrientationEvent & { requestPermission?: () => Promise<string> }
+            void api?.requestPermission?.().catch(() => {})
+          }}>啟用手機指南針</button>
+        </div>}
+      </div>}
       <button ref={layerButton} className={`map-tool map-theme-tool ${layersOpen ? 'active' : ''}`} onClick={() => setLayersOpen(!layersOpen)} aria-label="地圖圖例與圖層" aria-expanded={layersOpen} title="圖例與圖層"><Layers3 size={20} aria-hidden="true" /><span>{showWalkedPoints ? '圖例' : (mapThemes.find(t=>t.id===theme)?.label ?? '圖層')}</span></button>
       <button className="map-tool" onClick={()=>{device.session.setFollowing(false);if(props.discoveryActive)props.onReturnRoutes?.();fitRoutes()}} aria-label={props.routes.length||props.planner?'回到完整路線':'回到校園總覽'} title={props.routes.length||props.planner?'回到完整路線':'回到校園總覽'}><Scan size={20} aria-hidden="true" /></button>
       {props.screen!=='editor'&&<LocationControls state={device.state} session={device.session} inCoverage={!device.state.fix||withinLocationCoverage(device.state.fix,props.campus.paths.flatMap(path=>path.coordinates))} onActivity={()=>actions.current.onLocationActivity?.()}/>}
@@ -660,6 +729,10 @@ export default function CampusMap(props: Props) {
     </div>
     {layersOpen && !props.mapObscured && createPortal(<div className="layer-popover" ref={layerPanel}>
       <div className="layer-title">圖例與圖層<button className="icon-button" onClick={() => { setLayersOpen(false); layerButton.current?.focus() }} aria-label="關閉圖例與圖層"><X size={17} aria-hidden="true" /></button></div>
+      <div className="layer-mobile-zoom" role="group" aria-label="縮放地圖">
+        <button className="map-tool" onClick={() => mapRef.current?.zoomIn()} disabled={zoom >= 20} aria-label="放大地圖"><Plus size={19} aria-hidden="true" /></button>
+        <button className="map-tool" onClick={() => mapRef.current?.zoomOut()} disabled={zoom <= 11} aria-label="縮小地圖"><Minus size={19} aria-hidden="true" /></button>
+      </div>
       {props.planner && <ul className="planner-layer-key" aria-label="規劃路線圖例">
         <li><i className="legend-line planned" />規劃路線</li>
         {props.planner.routes.length > 1 && <li><i className="legend-line planned distinct" />加粗處為所選路線獨有路段</li>}

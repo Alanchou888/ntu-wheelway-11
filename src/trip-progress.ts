@@ -2,6 +2,12 @@ import { projectOntoLine } from './road-conditions'
 import { distance, lineDistance } from './routes'
 import type { DeviceFix } from './device-location'
 import type { PlannedRoute } from './routing-plan'
+import type { Coordinate } from './types'
+
+export function bearingBetween(a: Coordinate, b: Coordinate) {
+  const east = (b[0] - a[0]) * Math.cos((a[1] + b[1]) * Math.PI / 360)
+  return (Math.atan2(east, b[1] - a[1]) * 180 / Math.PI + 360) % 360
+}
 
 /** GPS is matched to the selected road geometry. Repeated crossings prefer nearby progress. */
 export function tripProgress(route: PlannedRoute, fix: DeviceFix, previousM?: number) {
@@ -15,7 +21,8 @@ export function tripProgress(route: PlannedRoute, fix: DeviceFix, previousM?: nu
     const lengthM = lineDistance(leg.coordinates)
     const endM = accumulated + lengthM
     accumulated = endM
-    return { leg, index, alongM, endM, offsetM: match.offsetM }
+    return { leg, index, alongM, endM, offsetM: match.offsetM,
+      ahead: [match.coordinate, ...leg.coordinates.slice(match.segmentIndex + 1)] }
   }).filter(match => Number.isFinite(match.offsetM))
   const nearest = matches.reduce<(typeof matches)[number] | undefined>((best, match) =>
     !best || match.offsetM < best.offsetM ? match : best, undefined)
@@ -29,6 +36,13 @@ export function tripProgress(route: PlannedRoute, fix: DeviceFix, previousM?: nu
   const destination = route.coordinates.at(-1)
   const arrived = accurate && !offRoute && remainingM <= 15 && !!destination &&
     distance(fix.coordinate, destination) <= 15
+  const next = route.legs[current.index + 1]
+  const approach = current.leg.coordinates
+  const departure = next?.coordinates
+  const angle = departure && departure.length > 1 && approach.length > 1
+    ? (bearingBetween(departure[0], departure[1]) - bearingBetween(approach.at(-2)!, approach.at(-1)!) + 540) % 360 - 180
+    : 0
+  const turn = Math.abs(angle) >= 155 ? '迴轉' : angle >= 32 ? '右轉' : angle <= -32 ? '左轉' : '繼續直行'
   return { ...current, remainingM, nextM: Math.max(0, current.endM - current.alongM),
-    next: route.legs[current.index + 1], accurate, offRoute, arrived }
+    next, turn, accurate, offRoute, arrived }
 }

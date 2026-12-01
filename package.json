@@ -22,6 +22,7 @@
     "db:local": "node scripts/migrate-community.mjs"
   },
   "dependencies": {
+    "@tomickigrzegorz/leaflet-rotate": "0.3.0",
     "@zip.js/zip.js": "^2.25.1",
     "drizzle-orm": "^0.45.2",
     "leaflet": "^1.9.4",
