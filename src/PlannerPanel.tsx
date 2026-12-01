@@ -299,9 +299,9 @@ export default function PlannerPanel(props: Props) {
           {selected.teamM > 0 && <p>約 {formatDistance(selected.teamM)} 與團隊試走線重疊。</p>}
           {props.reportsNote && <p>{props.reportsNote}</p>}
         </div>
-        {hasCampusStreetReview && <RouteLegConditions key={selected.id} legs={selected.legs} buildings={buildings} street={street}
+        {hasCampusStreetReview && <RouteLegConditions key={`conditions-${selected.id}`} legs={selected.legs} buildings={buildings} street={street}
           role={travelRole} activeId={props.locatedLegId} onLocate={props.onLocateLeg} onField={props.onField} />}
-        {hasCampusStreetReview && <RouteEvidencePhotos key={selected.id} coordinates={selected.coordinates} places={props.places}
+        {hasCampusStreetReview && <RouteEvidencePhotos key={`photos-${selected.id}`} coordinates={selected.coordinates} places={props.places}
           onField={props.onField} index={streetIndex} failed={streetFailed} />}
         {hasCampusStreetReview && <div className="place-evidence-actions">
           <button type="button" className="button secondary" onClick={()=>props.onRouteEvidence(selected)} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />查看街景點位</button>
