@@ -24,6 +24,8 @@ import { matchPavementFrames, pavementFrames } from './route-street-pavement'
 import type { LocatedPavementFrame } from './route-street-pavement'
 import RouteEvidencePhotos, { useStreetReviewIndex } from './RouteEvidencePhotos'
 import RouteLegConditions from './RouteLegConditions'
+import TripNavigation from './TripNavigation'
+import type { DeviceLocationSession } from './device-location'
 import './planner.css'
 
 function EndpointField({ slot, value, places, onPlace, onMap, onClear }: {
@@ -186,6 +188,7 @@ interface Props {
   onStreetReview: (leg: PlannedLeg) => void
   onRouteEvidence: (route: PlannedRoute) => void
   onRetry: () => void; onDraft: () => void
+  locationSession: DeviceLocationSession
 }
 
 export default function PlannerPanel(props: Props) {
@@ -251,6 +254,8 @@ export default function PlannerPanel(props: Props) {
     </div> : !network ? <p className="planner-message" role="status">載入步行路網中…</p> : !result
       ? <p className="planner-message">選好起終點後，地圖會自動算出路線。</p>
       : result.status !== 'ok' ? <p className="planner-message" role="alert">{failures[result.status]}</p> : selected && <>
+        <TripNavigation key={`trip-${selected.id}-${endpointKey}`} route={selected} session={props.locationSession}
+          destination={plan.end?.name ?? '終點 B'} />
         {mobileResults ? <>
           <div className="planner-current-route" aria-live="polite">
             <div><strong>路線 {routeNumber}</strong><span><strong>{formatDistance(selected.distanceM)}</strong> 約 {selected.estimateMinutes} 分鐘</span></div>

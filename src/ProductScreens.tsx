@@ -55,6 +55,7 @@ export function HelpPage({ onDemo, onPlan, onSources }: { onDemo: () => void; on
       <h1 id="panel-heading" tabIndex={-1}>使用指南</h1>
       <ol className="help-steps mvp-help-steps">
         <li><strong>規劃路線</strong><p>選好起終點和通行身分，就能查看路線和坡度提示。</p></li>
+        <li><strong>開始行程</strong><p>在規劃結果按「開始行程」並允許定位，可查看目前路段、剩餘距離和下一段提示，也能開啟語音。請保持頁面開啟，回到頁面後若定位暫停，可按「重新定位」。</p></li>
         <li><strong>查看館舍入口</strong><p>從地圖的建物卡查看入口紀錄。也可以補上照片、門寬或入口方向。</p></li>
         <li><strong>查看沿途注意</strong><p>從路線或地圖點開坡道、路面和狹窄處，看試走觀察、照片與量測。</p></li>
         <li><strong>查找附近設施</strong><p>地圖上方可快速找坡道、廁所和電梯。從地點或路段卡可查看附近街景。</p></li>
@@ -75,6 +76,7 @@ export function HelpPage({ onDemo, onPlan, onSources }: { onDemo: () => void; on
       <details className="mvp-help-details">
         <summary>定位與路況回報</summary>
         <p>按「定位我」並同意後，地圖會顯示目前位置和精度。規劃路線的分享連結會帶上你選的起終點。</p>
+        <p>行程提示依 GPS 與所選道路幾何估算。GPS 無法辨識精確入口、樓層或道路哪一側。語音由瀏覽器提供。偏離路線時可結束行程重新規劃，切換路線會結束目前行程。位置只在本頁使用，結束行程會停止定位。</p>
         <p>登入後可回報路況。送出的文字、照片與選定的地圖位置會公開。</p>
       </details>
     </div>

@@ -49,7 +49,9 @@ export class DeviceLocationSession {
     if (this.watchId !== null) this.provider?.clearWatch(this.watchId)
     this.watchId = null
   }
-  start = () => {
+  start = () => this.begin(false)
+  startTrip = () => this.begin(true)
+  private begin(keepWatching: boolean) {
     this.cancel()
     if (!this.secure) { this.update({ status: 'error', fix: null, following: false, message: '定位需要安全連線，請使用正式網站的 HTTPS 網址。' }); return }
     if (!this.provider) { this.update({ status: 'error', fix: null, following: false, message: '目前瀏覽器未提供定位，請用手機 Chrome 或 Safari 開啟網站。' }); return }
@@ -74,7 +76,10 @@ export class DeviceLocationSession {
           2: '目前找不到裝置位置。請確認系統定位已開啟，移到訊號較好的位置後再試。',
           3: '取得位置逾時。請確認系統定位與訊號，再按重新定位。',
         }
-        fail(messages[error.code] ?? '定位暫時無法使用，請稍後重試。', error.code === 1)
+        const message = messages[error.code] ?? '定位暫時無法使用，請稍後重試。'
+        if (keepWatching && (error.code === 2 || error.code === 3)) {
+          this.update({ status: 'error', message })
+        } else fail(message, error.code === 1)
       }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 12_000 })
       if (generation === this.generation) this.watchId = id
       else this.provider.clearWatch(id)

@@ -46,6 +46,19 @@ describe('device positioning requires an explicit action',()=>{
 })
 
 describe('position quality and recovery',()=>{
+  it('recovers a trip watch after temporary signal loss and stops on permission denial',()=>{
+    const session=new DeviceLocationSession(provider,true,()=>now)
+    session.startTrip();success[0](fix())
+    failure[0]({code:2} as GeolocationPositionError)
+    expect(isLiveLocation(session.snapshot())).toBe(false)
+    expect(provider.clearWatch).not.toHaveBeenCalled()
+    now+=1000;success[0](fix({longitude:121.539}))
+    expect(isLiveLocation(session.snapshot())).toBe(true)
+    expect(session.snapshot().fix?.coordinate[0]).toBe(121.539)
+    failure[0]({code:1} as GeolocationPositionError)
+    expect(provider.clearWatch).toHaveBeenCalledWith(0)
+    expect(session.snapshot().fix).toBeNull()
+  })
   it.each([1,2,3])('handles error code %i without automatic permission requests',code=>{
     const session=new DeviceLocationSession(provider,true,()=>now);session.start();failure[0]({code} as GeolocationPositionError)
     expect(session.snapshot().status).toBe('error');expect(session.snapshot().following).toBe(false);expect(session.snapshot().message.length).toBeGreaterThan(10);expect(provider.clearWatch).toHaveBeenCalledWith(0);expect(provider.watchPosition).toHaveBeenCalledTimes(1)

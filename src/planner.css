@@ -220,3 +220,13 @@
 .legend-line.condition-steep { border-top: 4px dashed #b43b32; }
 .legend-line.condition-incline { border-top: 4px dashed #8052ad; }
 .legend-line.condition-report { border-top: 4px dotted #a43468; }
+.trip-start { width: 100%; margin: 12px 0; min-height: 48px; justify-content: center; }
+.trip-navigation { margin: 12px 0; padding: 14px; border: 1px solid #a8c4e8; border-radius: 12px; background: #f1f6ff; }
+.trip-navigation h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 17px; }
+.trip-navigation p { margin: 8px 0; }
+.trip-instruction { font-weight: 700; font-size: 16px; }
+.trip-metrics { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.trip-actions { display: flex; gap: 8px; margin: 12px 0; }
+.trip-actions .button { min-height: 44px; flex: 1; justify-content: center; padding-inline: 8px; }
+.trip-navigation small { display: block; color: #53657c; font-size: 12px; line-height: 1.6; }
+.trip-caution { padding: 8px; border-radius: 6px; background: #fff3df; color: #79430b; }
