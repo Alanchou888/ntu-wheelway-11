@@ -211,3 +211,12 @@
 .planner-measurement-requests li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
 .planner-measurement-requests li span { display: block; font-size: 12px; color: var(--muted); }
 .planner-measurement-requests .button { flex: none; min-height: 44px; }
+.planner-road-condition.condition-rough { border-inline-start: 4px solid #c36a12; }
+.planner-road-condition.condition-steep { border-inline-start: 4px solid #b43b32; }
+.planner-road-condition.condition-incline { border-inline-start: 4px solid #8052ad; }
+.planner-road-condition.condition-report { border-inline-start: 4px solid #a43468; }
+.planner-condition-label { font-size: 12px; font-weight: 700; }
+.legend-line.condition-rough { border-top: 4px dotted #c36a12; }
+.legend-line.condition-steep { border-top: 4px dashed #b43b32; }
+.legend-line.condition-incline { border-top: 4px dashed #8052ad; }
+.legend-line.condition-report { border-top: 4px dotted #a43468; }

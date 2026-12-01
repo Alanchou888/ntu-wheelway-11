@@ -2,6 +2,28 @@ import { inStreetReviewArea } from './street-evidence'
 import { formatDistance } from './routes'
 import { smoothnessLabel, surfaceLabel } from './routing-plan'
 import type { PlannedLeg, PlannedRoute } from './routing-plan'
+import { gradeTier } from './slope-reference'
+import { fieldObservation } from './field-observations'
+
+export const routeConditionStyles = {
+  report: { label: '障礙回報', color: '#a43468', dash: '3 5' },
+  steep: { label: '陡坡', color: '#b43b32', dash: '12 4' },
+  rough: { label: '顛簸', color: '#c36a12', dash: '2 5' },
+  incline: { label: '較陡／費力', color: '#8052ad', dash: '10 4' },
+} as const
+
+export function routeLegCondition(leg: PlannedLeg, streetMaterial?: string): keyof typeof routeConditionStyles | undefined {
+  const example = legShowcase(leg, streetMaterial)
+  const tier = gradeTier(leg.way.inclinePercent ?? example?.slope ?? null)
+  const field = leg.fieldPointIds.flatMap(id => fieldObservation(id) ?? [])
+  const rough = /顛簸|顛坡|粗糙|不平/.test([
+    mappedCondition(leg) ?? example?.smoothness ?? '', ...field.map(point => point.attention ?? ''),
+  ].join(' '))
+  if (leg.reports.length) return 'report'
+  if (tier === 'high') return 'steep'
+  if (rough) return 'rough'
+  if (tier === 'mid') return 'incline'
+}
 
 const joinedPavement = new Set(['concrete:plates', 'paving_stones'])
 const roughPavement = new Set(['sett', 'cobblestone', 'unhewn_cobblestone', 'gravel', 'fine_gravel', 'ground', 'dirt', 'unpaved', 'grass_paver', 'compacted', 'wood', 'sand', 'grass', 'mud'])

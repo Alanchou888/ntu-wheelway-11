@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { MapPin } from 'lucide-react'
 import { fieldObservation } from './field-observations'
 import { distance, formatDistance, lineMidpoint } from './routes'
-import { legShowcase, mappedCondition } from './route-showcase'
+import { legShowcase, mappedCondition, routeLegCondition, routeConditionStyles } from './route-showcase'
 import { gradeTier, uphillLabels } from './slope-reference'
 import { surfaceLabel } from './routing-plan'
 import { matchPavementFrames } from './route-street-pavement'
@@ -36,6 +36,7 @@ export default function RouteLegConditions({ legs, buildings, street, role, acti
     const tier = gradeTier(grade ?? null)
     return {
       leg, index, frame, field, material, condition, grade, tier,
+      marking: routeLegCondition(leg),
       displayName: nearest ? `${nearest.name}附近 · ${leg.name}` : leg.name,
       materialExample: !leg.way.surface && !!example?.surface,
       conditionExample: !mapped && !!example?.smoothness,
@@ -68,9 +69,10 @@ export default function RouteLegConditions({ legs, buildings, street, role, acti
     {!visible.length && <p className="planner-source-note" role="status">這條路線目前沒有這類紀錄。</p>}
     <ol id="planner-road-conditions-list" className="planner-road-condition-list">
       {visible.map(row => <li key={row.leg.id}>
-        <button type="button" className="planner-road-condition" aria-pressed={activeId === row.leg.id} onClick={() => onLocate(row.leg.id)}>
+        <button type="button" className={`planner-road-condition${row.marking ? ` condition-${row.marking}` : ''}`} aria-pressed={activeId === row.leg.id} onClick={() => onLocate(row.leg.id)}>
           <span className="planner-condition-heading"><strong>第 {row.index + 1} 段 · {row.displayName}</strong><MapPin size={17} aria-hidden="true" /></span>
           <span className="planner-condition-distance">{formatDistance(row.leg.distanceM)}</span>
+          {row.marking && <span className="planner-condition-label">{routeConditionStyles[row.marking].label}</span>}
           <span className="planner-condition-readings">
             {row.material && reading(row.material, row.materialExample)}
             {row.condition && reading(row.condition, row.conditionExample)}

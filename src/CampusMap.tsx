@@ -16,6 +16,7 @@ import { mapThemes, ThemeChooser, ThemeLegend } from './MapThemes'
 import { groupFieldMarkers } from './field-marker-groups'
 import { fieldKinds, fieldObservation } from './field-observations'
 import { drawPlannerMap } from './planner-map'
+import { routeConditionStyles } from './route-showcase'
 import { isCoordinate } from './routing-network'
 import type { PlannerMapOverlay } from './planner-map'
 
@@ -664,7 +665,7 @@ export default function CampusMap(props: Props) {
         {props.planner.routes.length > 1 && <li><i className="legend-line planned distinct" />加粗處為所選路線獨有路段</li>}
         <li><i className="legend-line alt" />替代路線</li>
         <li><i className="legend-line overlap" />試走線重疊處</li>
-        <li><i className="legend-line caution" />回報／選中路段</li>
+        {Object.entries(routeConditionStyles).map(([key, style]) => <li key={key}><i className={`legend-line condition-${key}`} />{style.label}</li>)}
       </ul>}
       {showWalkedPoints && <div className="field-map-key">
         <ul className="field-legend" aria-label="實勘點圖例">{Object.entries(fieldKinds).map(([kind, item]) =>
@@ -680,7 +681,7 @@ export default function CampusMap(props: Props) {
     </div>,rootRef.current?.closest('.route-workspace')??document.body)}
     {(baseError || (showCampus && campusError)) && <div className="map-network-note" role="status"><CloudOff size={15} />{baseError ? '底圖暫時無法載入，仍可查看動線與清單。' : '校園圖層暫時無法載入，仍可使用底圖與動線。'}</div>}
     <div className={`map-legend ${props.planner ? 'planner-map-key' : theme!=='routes'?'theme-legend':''}`} aria-live="polite">
-      {props.planner ? <><span><i className="legend-line planned" />規劃路線</span><span><i className="legend-line alt" />替代路線</span><span><i className="legend-line overlap" />試走線重疊處</span><span><i className="legend-line caution" />回報／選中路段</span></>
+      {props.planner ? <><span><i className="legend-line planned" />規劃路線</span><span><i className="legend-line alt" />替代路線</span>{Object.entries(routeConditionStyles).map(([key, style]) => <span key={key}><i className={`legend-line condition-${key}`} />{style.label}</span>)}</>
         : theme!=='routes'?<ThemeLegend theme={theme} simulatedSlopes={simulatedSlopes}/>:props.screen === 'editor' ? <span><MapPin size={15} />實勘草稿，尚未發布</span> : !props.routes.length ? <span><MapPin size={15} />臺大校總區</span> : props.mode === 'demo' ? <><span><i className="legend-line gentle" />去程</span><span><i className="legend-line direct" />回程</span>{showWalkedPoints && <span>博雅館內走向約略</span>}</> : <span><MapPin size={15} />已查核動線</span>}
     </div>
     <div className="map-north" aria-hidden="true"><span>↑</span>N</div>

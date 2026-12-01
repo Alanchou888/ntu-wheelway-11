@@ -2,6 +2,7 @@ import L from 'leaflet'
 import type { EndpointSlot, PlanRequest } from './planning-params'
 import type { PlannedRoute, RoadAccess } from './routing-plan'
 import type { Coordinate } from './types'
+import { routeLegCondition, routeConditionStyles } from './route-showcase'
 
 export interface PlannerMapOverlay {
   plan: PlanRequest
@@ -41,9 +42,10 @@ export function drawPlannerMap(layer: L.LayerGroup, overlay: PlannerMapOverlay) 
     L.polyline(selected.coordinates.map(latlng), { color: '#fff', weight: 10, interactive: false }).addTo(layer)
     for (const leg of selected.legs) {
       const active = leg.id === overlay.legId
-      const report = leg.reports.length > 0
+      const condition = routeLegCondition(leg)
+      const style = condition && routeConditionStyles[condition]
       const team = leg.teamSegmentNames.length > 0
-      const color = active || report ? '#a96812' : team ? '#007672' : '#205db6'
+      const color = style ? style.color : team ? '#007672' : '#205db6'
       const spans: { distinct: boolean; points: Coordinate[] }[] = []
       for (let index = 1; index < leg.coordinates.length; index++) {
         const start = leg.coordinates[index - 1]
@@ -55,9 +57,10 @@ export function drawPlannerMap(layer: L.LayerGroup, overlay: PlannerMapOverlay) 
       }
       for (const span of spans) {
         L.polyline(span.points.map(latlng), {
-          className: `planner-selected-line${span.distinct ? ' planner-distinct-line' : ''}`,
+          className: `planner-selected-line${span.distinct ? ' planner-distinct-line' : ''}${condition ? ` condition-${condition}` : ''}`,
+          dashArray: style ? style.dash : undefined,
           color, weight: active || span.distinct ? 8 : 5.5, interactive, bubblingMouseEvents: false,
-        }).bindTooltip(tooltip(leg.name)).on('click', () => overlay.onLeg(leg.id)).addTo(layer)
+        }).bindTooltip(tooltip(`${leg.name}${style ? ` · ${style.label}` : ''}`)).on('click', () => overlay.onLeg(leg.id)).addTo(layer)
       }
     }
   }
