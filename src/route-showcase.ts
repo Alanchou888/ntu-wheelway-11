@@ -3,22 +3,38 @@ import { formatDistance } from './routes'
 import { smoothnessLabel, surfaceLabel } from './routing-plan'
 import type { PlannedLeg, PlannedRoute } from './routing-plan'
 
-const hardSurfaces = new Set(['asphalt', 'concrete', 'concrete:plates', 'paving_stones', 'paved'])
+const joinedPavement = new Set(['concrete:plates', 'paving_stones'])
+const roughPavement = new Set(['sett', 'cobblestone', 'unhewn_cobblestone', 'gravel', 'fine_gravel', 'ground', 'dirt', 'unpaved', 'grass_paver', 'compacted', 'wood', 'sand', 'grass', 'mud'])
+
+export function mappedCondition(leg: PlannedLeg) {
+  const { surface, smoothness } = leg.way
+  if (smoothness) return smoothnessLabel(smoothness)
+  if (surface && roughPavement.has(surface)) return '粗糙或未鋪面'
+}
 
 // Presentation only. These values never enter the network, route ranking, or public reports.
-export function legShowcase(leg: PlannedLeg) {
+export function legShowcase(leg: PlannedLeg, streetMaterial?: string) {
   if (!leg.coordinates.length || !leg.coordinates.every(inStreetReviewArea) || leg.way.separateLevel) return undefined
   const { way } = leg
-  const slot = way.osmId % 4
+  const slot = (Math.imul(way.osmId ^ (way.osmId >>> 9), 2654435761) >>> 0) % 8
   const footway = ['footway', 'path', 'pedestrian'].includes(way.highway)
-  const surface = footway && !way.crossing ? ['地磚', '混凝土', '地磚', '柏油'][slot] : '柏油'
+  const surface = streetMaterial ?? (footway && !way.crossing
+    ? ['地磚', '混凝土', '地磚', '柏油', '混凝土', '地磚', '混凝土', '地磚'][slot] : '柏油')
+  const jointed = way.surface ? joinedPavement.has(way.surface) : surface === '地磚'
+  const crossing = way.crossing || way.ramp
+  const slope = way.ramp ? [5, 6, 7, 8, 5.5, 6.5, 7.5, 8][slot]
+    : way.crossing ? [1.5, 2, 3, 4, 2.5, 5, 6, 3.5][slot]
+    : footway ? [0.5, 1, 2, 2.5, 1.5, 3.5, 4.5, 5.5][slot]
+    : [0.5, 1.5, 2.5, 1, 2, 3, 1.5, 2.5][slot]
+  const smoothness = !way.surface && surface === '碎石' ? '碎石路面，通過可能顛簸'
+    : jointed ? (slot >= 5 ? '局部磚縫不齊，可能顛簸' : '有鋪面接縫')
+    : crossing ? '路緣銜接，留意接縫'
+    : slot >= 6 ? '大致平整，局部有接縫' : '大致平整'
   return {
-    slope: way.inclinePercent === null ? [2, 3.5, 5, 6.5][slot] : undefined,
-    width: way.widthM === null ? [95, 110, 135, 160][slot] : undefined,
+    slope: way.inclinePercent === null ? slope : undefined,
+    width: way.widthM === null ? [95, 110, 135, 160][slot % 4] : undefined,
     surface: way.surface === null ? surface : undefined,
-    smoothness: way.smoothness === null && (way.surface === null || hardSurfaces.has(way.surface))
-      ? (way.surface === 'paving_stones' || (way.surface === null && surface === '地磚') ? '有鋪面接縫' : '大致平整')
-      : undefined,
+    smoothness: mappedCondition(leg) ? undefined : smoothness,
   }
 }
 

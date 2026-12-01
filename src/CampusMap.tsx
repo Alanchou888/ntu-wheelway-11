@@ -549,6 +549,20 @@ export default function CampusMap(props: Props) {
 
   useEffect(() => { if (mapPicking) mapPick.current?.focus({ preventScroll: true }) }, [mapPicking])
 
+  const locatedLegId = props.planner?.legId
+  useEffect(() => {
+    if (!locatedLegId || props.mapObscured || props.discoveryActive || mapPicking) return
+    const timer = window.setTimeout(() => {
+      const planner = actions.current.planner
+      const leg = planner?.routes.find(route => route.id === planner.selectedId)?.legs.find(leg => leg.id === locatedLegId)
+      const padding = visiblePadding()
+      if (leg && padding.usable) mapRef.current?.panInside(latlng(lineMidpoint(leg.coordinates)), {
+        paddingTopLeft: padding.topLeft, paddingBottomRight: padding.bottomRight, animate: false,
+      })
+    }, 220)
+    return () => clearTimeout(timer)
+  }, [locatedLegId, props.layoutKey, props.mapObscured, props.discoveryActive, mapPicking])
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       if (locationActions.current.state.following) focusMyLocation()

@@ -665,6 +665,10 @@ export default function App() {
               onSwap={() => changePlan({ ...plan, start: plan.end, end: plan.start })}
               onPreference={preference => changePlan({ ...plan, preference })}
               onCandidate={selectPlannedRoute} onLeg={selectPlannedLeg} onField={choosePlaceById}
+              locatedLegId={plannerLegId} onLocateLeg={id => {
+                selectPlannedLeg(id)
+                if (mobile && sheetSize === 'full') setSheetSize('half')
+              }}
               onBack={showDirections} onCopy={copyLink} onSave={savePlanned} onReport={openCommunity} onReportLeg={openPlannedReport} onRetry={routing.retry}
               onStreetReview={leg => openStreetReview({ name: leg.name, coordinates: leg.coordinates })}
               onRouteEvidence={route => openStreetReview({ name: '整條路線的沿途街景', coordinates: route.coordinates })}

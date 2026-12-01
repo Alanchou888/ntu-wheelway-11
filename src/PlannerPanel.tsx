@@ -5,12 +5,12 @@ import { fieldObservation } from './field-observations'
 import { reportMeasurementLabels } from './community-model'
 import { measurementPrompts, routeMeasurementRequests } from './route-measurement-requests'
 import type { RequestedMeasurement } from './route-measurement-requests'
-import { findPlaces } from './places'
+import { findPlaces, isOfficialCampusPlace } from './places'
 import { canPlanToPlace, planningPreferences } from './planning-params'
 import type { EndpointSlot, PlanEndpoint, PlanRequest, PlanningPreference } from './planning-params'
 import { FieldSummary, FieldSymbol } from './PlaceDiscovery'
 import { formatDate, formatDistance } from './routes'
-import { estimateSpeedKmh, maxSnapM, reportSummary, smoothnessLabel, surfaceLabel } from './routing-plan'
+import { estimateSpeedKmh, maxSnapM, reportSummary, surfaceLabel } from './routing-plan'
 import type { PlannedLeg, PlannedRoute, PlanningResult } from './routing-plan'
 import { inRoutingBounds, networkUrl, pilotRoutingBounds } from './routing-network'
 import type { RoutingNetwork } from './routing-network'
@@ -19,8 +19,11 @@ import { GradeReading } from './SlopeReference'
 import { travelRoles } from './slope-reference'
 import type { TravelRole } from './slope-reference'
 import { inStreetReviewArea } from './street-evidence'
-import { legShowcase, routePavement, routeShowcase } from './route-showcase'
-import RouteEvidencePhotos from './RouteEvidencePhotos'
+import { legShowcase, mappedCondition, routePavement, routeShowcase } from './route-showcase'
+import { matchPavementFrames, pavementFrames } from './route-street-pavement'
+import type { LocatedPavementFrame } from './route-street-pavement'
+import RouteEvidencePhotos, { useStreetReviewIndex } from './RouteEvidencePhotos'
+import RouteLegConditions from './RouteLegConditions'
 import './planner.css'
 
 function EndpointField({ slot, value, places, onPlace, onMap, onClear }: {
@@ -125,20 +128,21 @@ function ShowcaseReading({ children }: { children: ReactNode }) {
   return <span className="planner-showcase-reading"><span className="planner-showcase-badge">展示</span> {children}</span>
 }
 
-function LegDetails({ leg, travelRole, onReport, onReportLeg, onStreetReview }: {
+function LegDetails({ leg, travelRole, street, onReport, onReportLeg, onStreetReview }: {
   travelRole: TravelRole
+  street?: LocatedPavementFrame
   leg: PlannedLeg; onReport: (segmentId: string) => void; onReportLeg: (leg: PlannedLeg) => void
   onStreetReview: (leg: PlannedLeg) => void
 }) {
   const { way } = leg
-  const example = legShowcase(leg)
+  const example = legShowcase(leg, street?.material)
   const inCampus = leg.coordinates.every(inStreetReviewArea)
   const readings = [
     { label: '坡度', actual: way.inclinePercent !== null && <GradeReading grade={way.inclinePercent} role={travelRole} compact />,
       example: example?.slope !== undefined && <GradeReading grade={example.slope} role={travelRole} compact /> },
     { label: '路寬', actual: way.widthM !== null && `${way.widthM} m`, example: example?.width !== undefined && `${example.width} 公分` },
     { label: '路面', actual: way.surface !== null && surfaceLabel(way.surface), example: example?.surface },
-    { label: '平整度', actual: way.smoothness !== null && smoothnessLabel(way.smoothness), example: example?.smoothness },
+    { label: '平整度', actual: mappedCondition(leg), example: example?.smoothness },
   ].filter(reading => reading.actual || reading.example || !inCampus)
   return <div className="planner-leg" id="planner-leg-details">
     <div className="planner-leg-title"><strong>{leg.name}</strong><span>{formatDistance(leg.distanceM)}</span></div>
@@ -149,6 +153,7 @@ function LegDetails({ leg, travelRole, onReport, onReportLeg, onStreetReview }: 
       </div>)}
     </dl>}
     {(way.ramp || way.crossing) && <p>公開圖資標記為{way.ramp ? '坡道' : '行穿線'}。</p>}
+    {street && <p>附近街景 · {street.description} <a href={street.link} target="_blank" rel="noreferrer">看原圖</a></p>}
     {way.wheelchair === 'limited' && <p>公開圖資標記為輪椅通行受限。</p>}
     {leg.reports.length > 0 && <ul className="planner-reports">{leg.reports.map(report =>
       <li key={report.id}><button type="button" onClick={() => onReport(report.segmentId)}>
@@ -174,6 +179,8 @@ interface Props {
   onMap: (slot: EndpointSlot) => void; onClear: (slot: EndpointSlot) => void
   onSwap: () => void; onPreference: (value: PlanningPreference) => void
   onCandidate: (id: string) => void; onLeg: (id: string) => void; onField: (id: string) => void
+  onLocateLeg: (id: string) => void
+  locatedLegId: string
   onBack: () => void; onCopy: () => void; onSave: () => void; onReport: (segmentId: string) => void
   onReportLeg: (leg: PlannedLeg, field?: RequestedMeasurement) => void
   onStreetReview: (leg: PlannedLeg) => void
@@ -204,6 +211,10 @@ export default function PlannerPanel(props: Props) {
   const pavement = useMemo(() => selected ? routePavement(selected) : undefined, [selected])
   const inCampus = selected?.coordinates.every(inStreetReviewArea)
   const hasCampusStreetReview = selected?.coordinates.some(inStreetReviewArea)
+  const { index: streetIndex, failed: streetFailed } = useStreetReviewIndex(!!hasCampusStreetReview)
+  const frames = useMemo(() => streetIndex ? pavementFrames(streetIndex) : [], [streetIndex])
+  const street = useMemo(() => matchPavementFrames(selected?.legs ?? [], frames), [selected, frames])
+  const buildings = useMemo(() => props.places.filter(place => place.category === 'building' && isOfficialCampusPlace(place)), [props.places])
   const bounds = network?.bounds ?? pilotRoutingBounds
   const places = useMemo(() => props.places.filter(place => canPlanToPlace(place) && inRoutingBounds(place.coordinate,bounds)), [props.places,bounds])
   return <section className={compact ? 'planner-panel planner-compact' : 'planner-panel'} aria-labelledby="panel-heading">
@@ -288,7 +299,9 @@ export default function PlannerPanel(props: Props) {
           {selected.teamM > 0 && <p>約 {formatDistance(selected.teamM)} 與團隊試走線重疊。</p>}
           {props.reportsNote && <p>{props.reportsNote}</p>}
         </div>
-        {hasCampusStreetReview && <RouteEvidencePhotos coordinates={selected.coordinates} places={props.places} onField={props.onField} />}
+        {hasCampusStreetReview && <RouteLegConditions key={selected.id} legs={selected.legs} buildings={buildings} street={street}
+          role={travelRole} activeId={props.locatedLegId} onLocate={props.onLocateLeg} onField={props.onField} />}
+        {hasCampusStreetReview && <RouteEvidencePhotos coordinates={selected.coordinates} places={props.places} onField={props.onField} index={streetIndex} failed={streetFailed} />}
         {hasCampusStreetReview && <div className="place-evidence-actions">
           <button type="button" className="button secondary" onClick={()=>props.onRouteEvidence(selected)} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />查看整條路線的街景</button>
         </div>}
@@ -304,7 +317,7 @@ export default function PlannerPanel(props: Props) {
               {selected.legs.map((leg, index) => <option key={leg.id} value={leg.id}>第 {index + 1} 段 · {leg.name} · {formatDistance(leg.distanceM)}</option>)}
             </select>
           </label>
-          {activeLeg && legIndex >= 0 && <LegDetails leg={activeLeg} travelRole={travelRole} onReport={props.onReport} onReportLeg={props.onReportLeg} onStreetReview={props.onStreetReview} />}
+          {activeLeg && legIndex >= 0 && <LegDetails leg={activeLeg} travelRole={travelRole} street={street.get(activeLeg.id)} onReport={props.onReport} onReportLeg={props.onReportLeg} onStreetReview={props.onStreetReview} />}
         </details>
         {requests.length > 0 && <details className="planner-details planner-measurement-requests">
           <summary><span><Ruler size={16} aria-hidden="true" />幫忙補資料（{requests.length}）</span><ChevronDown size={15} aria-hidden="true" /></summary>

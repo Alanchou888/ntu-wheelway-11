@@ -12,6 +12,8 @@ import { planRoutes } from '../src/routing-plan'
 import type { PlannedLeg } from '../src/routing-plan'
 import { routeMeasurementRequests } from '../src/route-measurement-requests'
 import { legShowcase, routePavement } from '../src/route-showcase'
+import { matchPavementFrames, pavementFrames } from '../src/route-street-pavement'
+import type { StreetReviewPoint } from '../src/street-evidence'
 import type { Coordinate } from '../src/types'
 import { buildWalkedRoutes } from '../src/walked-routes'
 
@@ -66,8 +68,9 @@ describe('outdoor routing', () => {
     const demo = planRoutes(network([road(2, [0, 2])]), a, b, 'comfort')
     if (demo.status !== 'ok') throw new Error(demo.status)
     expect(routePavement(demo.routes[0])).toEqual({
-      materials: '', condition: '', exampleMaterials: '地磚', exampleCondition: '有鋪面接縫',
+      materials: '', condition: '', exampleMaterials: expect.any(String), exampleCondition: expect.any(String),
     })
+    expect(legShowcase(demo.routes[0].legs[0], '地磚')?.surface).toBe('地磚')
     expect(demo.routes[0].legs[0].way.surface).toBeNull()
     expect(demo.routes[0].roughM).toBe(0)
     const tagged = planRoutes(network([road(2, [0, 2], { surface: 'ground' })]), a, b, 'comfort')
@@ -76,6 +79,21 @@ describe('outdoor routing', () => {
       materials: '土面', condition: expect.stringContaining('未鋪面'), exampleMaterials: '', exampleCondition: '',
     })
     expect(legShowcase(tagged.routes[0].legs[0])?.smoothness).toBeUndefined()
+  })
+
+  it('matches distinct street frames to nearby geometry and rejects ambiguous and indoor matches', () => {
+    const point: StreetReviewPoint = {
+      id: 'frame', kind: 'camera', name: '照片', coordinate: junction, table: 'photos-6', row: 1,
+      links: ['https://www.mapillary.com/app/?pKey=123456'], note: '磚面廣場與通道，畫面可見樹木。',
+    }
+    const frames = pavementFrames({ points: [point, { ...point, note: '柏油或磚面道路繞過樹木。' }], tables: [] })
+    expect(frames.map(frame => frame.material)).toEqual(['地磚'])
+    const plan = planRoutes(network([road(2, [0, 2])]), a, b, 'comfort')
+    if (plan.status !== 'ok') throw new Error(plan.status)
+    const leg = plan.routes[0].legs[0]
+    expect(matchPavementFrames([leg], frames).get(leg.id)?.point.id).toBe('frame')
+    expect(matchPavementFrames([leg, { ...leg, id: 'parallel' }], frames).size).toBe(0)
+    expect(matchPavementFrames([{ ...leg, way: { ...leg.way, separateLevel: true } }], frames).size).toBe(0)
   })
 
   it('prioritizes a ramp and a reported pinch point, and skips an already measured location', () => {

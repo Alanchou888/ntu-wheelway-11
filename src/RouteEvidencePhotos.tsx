@@ -8,6 +8,8 @@ interface Props {
   coordinates: Coordinate[]
   places: CatalogPlace[]
   onField: (id: string) => void
+  index?: StreetReviewIndex
+  failed: boolean
 }
 
 // Describe only the visible area in a reviewed frame, not the entire road.
@@ -15,10 +17,11 @@ const reviewedPavement: Partial<Record<string, string>> = {
   '808889543377540': '畫面中的車道看起來是柏油鋪面。',
 }
 
-export default function RouteEvidencePhotos({ coordinates, places, onField }: Props) {
+export function useStreetReviewIndex(enabled: boolean) {
   const [index, setIndex] = useState<StreetReviewIndex>()
   const [failed, setFailed] = useState(false)
   useEffect(() => {
+    if (!enabled || index || failed) return
     const controller = new AbortController()
     fetch(`${streetReviewDataRoot}/index.json`, { signal: controller.signal }).then(response => {
       if (!response.ok) throw new Error('Street review index unavailable')
@@ -29,8 +32,11 @@ export default function RouteEvidencePhotos({ coordinates, places, onField }: Pr
       if (!controller.signal.aborted) setFailed(true)
     })
     return () => controller.abort()
-  }, [])
+  }, [enabled, index, failed])
+  return { index, failed }
+}
 
+export default function RouteEvidencePhotos({ coordinates, places, onField, index, failed }: Props) {
   const { street, field } = useMemo(() => {
     const distance = (point: Coordinate) => streetEvidenceDistance(point, { name: '', coordinates })
     const street = index?.points.flatMap(point => {
