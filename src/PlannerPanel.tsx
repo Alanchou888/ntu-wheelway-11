@@ -24,7 +24,6 @@ import { matchPavementFrames, pavementFrames } from './route-street-pavement'
 import type { LocatedPavementFrame } from './route-street-pavement'
 import RouteEvidencePhotos, { useStreetReviewIndex } from './RouteEvidencePhotos'
 import RouteLegConditions from './RouteLegConditions'
-import type { TourController } from './useRouteTour'
 import './planner.css'
 
 function EndpointField({ slot, value, places, onPlace, onMap, onClear }: {
@@ -187,7 +186,6 @@ interface Props {
   onStreetReview: (leg: PlannedLeg) => void
   onRouteEvidence: (route: PlannedRoute) => void
   onRetry: () => void; onDraft: () => void
-  tour: TourController; onPlayback: () => void
 }
 
 export default function PlannerPanel(props: Props) {
@@ -303,8 +301,8 @@ export default function PlannerPanel(props: Props) {
         </div>
         {hasCampusStreetReview && <RouteLegConditions key={selected.id} legs={selected.legs} buildings={buildings} street={street}
           role={travelRole} activeId={props.locatedLegId} onLocate={props.onLocateLeg} onField={props.onField} />}
-        <RouteEvidencePhotos key={selected.id} coordinates={selected.coordinates} places={props.places} onField={props.onField}
-          index={streetIndex} failed={streetFailed} tour={props.tour} onPlayback={props.onPlayback} />
+        {hasCampusStreetReview && <RouteEvidencePhotos key={selected.id} coordinates={selected.coordinates} places={props.places}
+          onField={props.onField} index={streetIndex} failed={streetFailed} />}
         {hasCampusStreetReview && <div className="place-evidence-actions">
           <button type="button" className="button secondary" onClick={()=>props.onRouteEvidence(selected)} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />查看街景點位</button>
         </div>}

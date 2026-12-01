@@ -32,10 +32,9 @@ import PlannerPanel from './PlannerPanel'
 import PlannerDraftDialog from './PlannerDraftDialog'
 import { initialPlan, planEndpoint } from './planning-params'
 import type { EndpointSlot, PlanEndpoint, PlanRequest } from './planning-params'
-import { planRoutes, reportSummary, surfaceLabel } from './routing-plan'
+import { planRoutes } from './routing-plan'
 import type { PlannedLeg, PlannedRoute } from './routing-plan'
 import { inRoutingBounds, pilotRoutingBounds } from './routing-network'
-import type { TourRoute } from './route-tour'
 import { useRoutingNetwork } from './useRoutingNetwork'
 import { conditionDataReady, validateReportPoint } from './road-conditions'
 import { inStreetReviewArea } from './street-evidence'
@@ -240,23 +239,11 @@ export default function App() {
   const plannedRoutes = plannedResult?.status === 'ok' ? plannedResult.routes : emptyPlans
   const planned = plannedRoutes.find(route => route.id === state.planChoice) ?? plannedRoutes[0]
   const plannedLeg = planned?.legs.find(leg => leg.id === plannerLegId) ?? planned?.legs[0]
-  const plannedTour = useMemo<TourRoute | null>(() => planned ? {
-    id: planned.id, kind: 'planned', originEntrance: { id: 'start' },
-    segments: planned.legs.map(leg => ({
-      id: leg.id, name: leg.name, coordinates: leg.coordinates, status: 'unverified',
-      maxSlopePercent: leg.way.inclinePercent === null ? null : Math.abs(leg.way.inclinePercent),
-      minWidthM: leg.way.widthM, stepHeightCm: null, hasStairs: null,
-      surface: leg.way.surface ? surfaceLabel(leg.way.surface) : null, rampLengthM: null,
-      closed: null, obstacles: leg.reports.map(reportSummary),
-      photos: leg.fieldPointIds.flatMap(id => fieldObservation(id)?.photos ?? []),
-      source: 'OpenStreetMap 公開路網', retrievedAt: routing.network?.retrievedAt ?? null, verifiedAt: null,
-    })),
-  } : null, [planned, routing.network])
   const resolved = resolveSharedRoute(routes, state)
   const selected = planning ? undefined : resolved.route ?? (state.screen === 'compare' ? routes[0] : undefined)
   const baseSegment = selected?.segments.find(segment => segment.id === state.segmentId) ?? selected?.segments[0]
   const tourRoute = selected && !resolved.problem && !discovering && state.screen === 'detail' ? selected : null
-  const tour = useRouteTour(planning && !discovering ? plannedTour : tourRoute, planning ? plannerLegId : state.segmentId)
+  const tour = useRouteTour(tourRoute, state.segmentId)
   const activeSegment = tourRoute && tour.engaged && tour.position ? tour.position.leg.segment : baseSegment
   const routeFieldIds = [...new Set(selected?.segments.flatMap(segment => segment.fieldPointIds ?? []) ?? [])]
   const routeAttention = routeFieldIds.flatMap(id => {
@@ -670,11 +657,7 @@ export default function App() {
               onBack={showDirections} onCopy={copyLink} onSave={savePlanned} onReport={openCommunity} onReportLeg={openPlannedReport} onRetry={routing.retry}
               onStreetReview={leg => openStreetReview({ name: leg.name, coordinates: leg.coordinates })}
               onRouteEvidence={route => openStreetReview({ name: '整條路線的沿途街景', coordinates: route.coordinates })}
-              onDraft={() => { tour.pause(); setDraftCoordinate(undefined); setDraftRoute(planned) }}
-              tour={tour} onPlayback={() => {
-                if (!tour.playing && mobile && sheetSize === 'full') setSheetSize('half')
-                tour.toggleContinuous()
-              }} />
+              onDraft={() => { tour.pause(); setDraftCoordinate(undefined); setDraftRoute(planned) }} />
               : resolved.problem ? <UnavailableRoute problem={resolved.problem} onCompare={showDirections} onRoute={() => { if (selected) openRoute(selected) }} />
               : state.screen === 'compare' ? renderHome('panel-heading')
               : selected && <>
@@ -771,7 +754,7 @@ export default function App() {
         } : undefined}
         plannerPickError={plannerPickError} onCancelPlannerPick={cancelPlannerPick}
         onLocationActivity={() => { tour.pause(); tour.setFollowing(false) }}
-        preview={tour.engaged && tour.position && !tour.position.leg.segment.approximate ? { coordinate: tour.position.coordinate, following: tour.following, reducedMotion: tour.reducedMotion, playing: tour.playing } : undefined}
+        preview={tourRoute && tour.engaged && tour.position && !tour.position.leg.segment.approximate ? { coordinate: tour.position.coordinate, following: tour.following, reducedMotion: tour.reducedMotion, playing: tour.playing } : undefined}
         onMapDrag={() => { if (tour.engaged && tour.following) tour.setFollowing(false) }}
         onSelectRoute={id => { const route = routes.find(item => item.id === id); if (route) openRoute(route, id === selected?.id && state.segmentId ? state.segmentId : undefined) }}
         onSelectSegment={id => { const route = routes.find(item => item.segments.some(segment => segment.id === id)); if (route) openRoute(route, id) }} />
