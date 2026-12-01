@@ -74,6 +74,12 @@ export function useRouteTour(route: TourRoute | null, selectedSegmentId: string)
   return {
     ...playback, playing: playback.playing && !reducedMotion, model, position, reducedMotion,
     seek, selectSegment, toggle, step,
+    toggleContinuous: () => {
+      if (reducedMotion || !position) return
+      const restart = !playback.engaged || playback.distanceM >= model.distanceM
+      update({ playing: !playback.playing, engaged: true, pauseEach: false, following: true,
+        distanceM: restart ? 0 : playback.distanceM, notice: '' })
+    },
     reset: () => seek(0),
     pause: () => update({ playing: false }),
     setFollowing: (following: boolean) => update({ following }),

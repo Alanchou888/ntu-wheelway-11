@@ -600,9 +600,7 @@ export default function App() {
     ? <div className="sheet-route-summary"><div><strong>{selectedPlace?.name ?? placesTitle}</strong></div><button onClick={() => setSheetSize('half')}>查看資訊</button></div>
     : planning ? plannerPicking
       ? null
-      : plannedTour && tour.engaged
-        ? <RouteExplorer route={plannedTour} tour={tour} compact onInspect={segment => selectPlannedLeg(segment.id, true)} />
-        : <div className="sheet-route-summary"><div><strong>{planned ? `${formatDistance(planned.distanceM)} · 約 ${planned.estimateMinutes} 分鐘` : '路線規劃'}</strong></div><button onClick={() => setSheetSize('half')}>查看規劃</button></div>
+      : <div className="sheet-route-summary"><div><strong>{planned ? `${formatDistance(planned.distanceM)} · 約 ${planned.estimateMinutes} 分鐘` : '路線規劃'}</strong></div><button onClick={() => setSheetSize('half')}>查看規劃</button></div>
     : state.screen === 'compare' ? renderHome('demo-mobile-heading')
     : tourRoute && tour.engaged ? <RouteExplorer route={tourRoute} tour={tour} compact onInspect={inspectTourSegment} />
     : <div className="sheet-route-summary"><div><strong>{selected?.name ?? '路線'}</strong></div><button onClick={() => setSheetSize('half')}>查看路線</button></div>
@@ -673,10 +671,10 @@ export default function App() {
               onStreetReview={leg => openStreetReview({ name: leg.name, coordinates: leg.coordinates })}
               onRouteEvidence={route => openStreetReview({ name: '整條路線的沿途街景', coordinates: route.coordinates })}
               onDraft={() => { tour.pause(); setDraftCoordinate(undefined); setDraftRoute(planned) }}
-              preview={plannedTour && <details className="planner-details" onToggle={event => { if (!event.currentTarget.open && sheetSize !== 'map') tour.pause() }}>
-                <summary>路線預演<ChevronDown size={15} aria-hidden="true" /></summary>
-                <RouteExplorer route={plannedTour} tour={tour} onInspect={segment => selectPlannedLeg(segment.id, true)} onStart={startTour} />
-              </details>} />
+              tour={tour} onPlayback={() => {
+                if (!tour.playing && mobile && sheetSize === 'full') setSheetSize('half')
+                tour.toggleContinuous()
+              }} />
               : resolved.problem ? <UnavailableRoute problem={resolved.problem} onCompare={showDirections} onRoute={() => { if (selected) openRoute(selected) }} />
               : state.screen === 'compare' ? renderHome('panel-heading')
               : selected && <>

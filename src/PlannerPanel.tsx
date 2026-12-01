@@ -24,6 +24,7 @@ import { matchPavementFrames, pavementFrames } from './route-street-pavement'
 import type { LocatedPavementFrame } from './route-street-pavement'
 import RouteEvidencePhotos, { useStreetReviewIndex } from './RouteEvidencePhotos'
 import RouteLegConditions from './RouteLegConditions'
+import type { TourController } from './useRouteTour'
 import './planner.css'
 
 function EndpointField({ slot, value, places, onPlace, onMap, onClear }: {
@@ -185,7 +186,8 @@ interface Props {
   onReportLeg: (leg: PlannedLeg, field?: RequestedMeasurement) => void
   onStreetReview: (leg: PlannedLeg) => void
   onRouteEvidence: (route: PlannedRoute) => void
-  onRetry: () => void; onDraft: () => void; preview?: ReactNode
+  onRetry: () => void; onDraft: () => void
+  tour: TourController; onPlayback: () => void
 }
 
 export default function PlannerPanel(props: Props) {
@@ -301,9 +303,10 @@ export default function PlannerPanel(props: Props) {
         </div>
         {hasCampusStreetReview && <RouteLegConditions key={selected.id} legs={selected.legs} buildings={buildings} street={street}
           role={travelRole} activeId={props.locatedLegId} onLocate={props.onLocateLeg} onField={props.onField} />}
-        {hasCampusStreetReview && <RouteEvidencePhotos key={selected.id} coordinates={selected.coordinates} places={props.places} onField={props.onField} index={streetIndex} failed={streetFailed} />}
+        <RouteEvidencePhotos key={selected.id} coordinates={selected.coordinates} places={props.places} onField={props.onField}
+          index={streetIndex} failed={streetFailed} tour={props.tour} onPlayback={props.onPlayback} />
         {hasCampusStreetReview && <div className="place-evidence-actions">
-          <button type="button" className="button secondary" onClick={()=>props.onRouteEvidence(selected)} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />查看整條路線的街景</button>
+          <button type="button" className="button secondary" onClick={()=>props.onRouteEvidence(selected)} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />查看街景點位</button>
         </div>}
         {selected.fieldPointIds.length > 0 && <details className="planner-details">
           <summary><span><Camera size={16} aria-hidden="true" />沿途實勘點與照片（{selected.fieldPointIds.length}）</span><ChevronDown size={15} aria-hidden="true" /></summary>
@@ -327,7 +330,6 @@ export default function PlannerPanel(props: Props) {
             <button type="button" className="button secondary" onClick={() => props.onReportLeg(leg, field)}>{measurementPrompts[field]}</button>
           </li>)}</ul>
         </details>}
-        {props.preview}
         <div className="planner-actions">
           <button type="button" className="button secondary" onClick={props.onCopy}><Copy size={16} aria-hidden="true" />分享</button>
           <button type="button" className="button secondary" onClick={props.onSave}><Bookmark size={16} aria-hidden="true" />收藏</button>
