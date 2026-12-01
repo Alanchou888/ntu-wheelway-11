@@ -16,6 +16,7 @@ import { mapThemes, ThemeChooser, ThemeLegend } from './MapThemes'
 import { groupFieldMarkers } from './field-marker-groups'
 import { fieldKinds, fieldObservation } from './field-observations'
 import { drawPlannerMap } from './planner-map'
+import { isCoordinate } from './routing-network'
 import type { PlannerMapOverlay } from './planner-map'
 
 interface Props {
@@ -489,8 +490,8 @@ export default function CampusMap(props: Props) {
     group.clearLayers()
     if(mapPicking || theme!=='conditions'&&(theme!=='routes'||!showCommunity))return
     for(const segment of props.communitySegments??[]){
-      const reports=(props.communityReports??[]).filter(r=>r.segmentId===segment.id&&!r.coordinate)
-      if(!reports.length)continue
+      const reports=(props.communityReports??[]).filter(r=>r.segmentId===segment.id&&!isCoordinate(r.coordinate))
+      if(!reports.length || !isCoordinate(segment.coordinate))continue
       const active=reports.filter(r=>reportState(r).kind==='active')
       const blocked=active.some(r=>r.impact==='blocked')
       const title=`${segment.name}：${reports.length} 則社群路況，${active.length} 則近期回報，點選查看。標記代表整段道路。`
@@ -501,13 +502,14 @@ export default function CampusMap(props: Props) {
       const element=marker.getElement()
       if(element){element.setAttribute('aria-label',title);element.setAttribute('role','button');L.DomEvent.on(element,'keydown',event=>{const key=(event as KeyboardEvent).key;if(key===' '||key==='Enter'){L.DomEvent.stop(event);actions.current.onSelectCommunity?.(segment.id)}})}
     }
-    for(const report of (props.communityReports??[]).filter(r=>r.coordinate)){
+    for(const report of props.communityReports??[]){
+      if (!isCoordinate(report.coordinate)) continue
       const state=reportState(report),segment=props.communitySegments?.find(s=>s.id===report.segmentId)
       const title=`${segment?.name??'路段'}：${categories[report.category]}，${state.label}。使用者標記位置，未經實勘。`
       const content=document.createElement('span');content.textContent='!'
       const icon=L.divIcon({className:`community-map-marker precise ${state.kind!=='active'?'stale':report.impact==='blocked'?'blocked':''}`,html:content,iconSize:[44,44],iconAnchor:[22,22]})
       const label=document.createElement('span');label.textContent=title
-      const marker=L.marker(latlng(report.coordinate!),{icon,title,keyboard:true,zIndexOffset:400,bubblingMouseEvents:false}).bindTooltip(label).addTo(group)
+      const marker=L.marker(latlng(report.coordinate),{icon,title,keyboard:true,zIndexOffset:400,bubblingMouseEvents:false}).bindTooltip(label).addTo(group)
       marker.on('click',()=>actions.current.onSelectCommunity?.(report.segmentId))
       const element=marker.getElement();element?.setAttribute('aria-label',title);element?.setAttribute('role','button')
       if(element)L.DomEvent.on(element,'keydown',event=>{const key=(event as KeyboardEvent).key;if(key===' '||key==='Enter'){L.DomEvent.stop(event);actions.current.onSelectCommunity?.(report.segmentId)}})
