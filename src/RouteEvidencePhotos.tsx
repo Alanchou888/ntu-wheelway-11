@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react'
-import { Map, Pause, Play } from 'lucide-react'
+import { FastForward, Map, Pause, Play, Rewind } from 'lucide-react'
 import PhotoGallery from './PhotoGallery'
 import { inStreetReviewArea, routeStreetFrames, streetEvidenceDistance, streetReviewDataRoot } from './street-evidence'
 import type { StreetReviewIndex } from './street-evidence'
@@ -40,6 +40,35 @@ export function useStreetReviewIndex(enabled: boolean) {
   return { index, failed }
 }
 
+function StreetPreview({ imageKey, date, link }: { imageKey: string; date?: string; link: string }) {
+  const [photo, setPhoto] = useState<{ imageUrl: string; author: string }>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch(`/api/street-preview/${imageKey}`, { signal: controller.signal }).then(response => {
+      if (!response.ok) throw new Error('Street photo unavailable')
+      return response.json() as Promise<{ imageUrl: string; author: string }>
+    }).then(setPhoto).catch(() => {
+      if (!controller.signal.aborted) setFailed(true)
+    })
+    return () => controller.abort()
+  }, [imageKey])
+
+  return <>
+    <div className="planner-street-image">
+      {failed ? <span>這段用地圖預覽</span>
+        : photo ? <img src={photo.imageUrl} alt="沿途街景" onError={() => setFailed(true)} />
+          : <span>載入街景…</span>}
+    </div>
+    <p className="planner-street-credit">
+      <a href={link} target="_blank" rel="noreferrer">Mapillary</a>
+      {photo && !failed && <> · {photo.author}</>}
+      {date && ` · ${date}`}
+      {photo && !failed && <> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a></>}
+    </p>
+  </>
+}
+
 export default function RouteEvidencePhotos({ coordinates, places, onField, index, failed, tour, onPlayback }: Props) {
   const headingId = useId()
   const frames = useMemo(() => routeStreetFrames(index?.points ?? [], coordinates), [coordinates, index])
@@ -61,23 +90,25 @@ export default function RouteEvidencePhotos({ coordinates, places, onField, inde
 
   return <section className="planner-route-photos" aria-labelledby={headingId}>
     <h3 id={headingId}>沿途街景與照片</h3>
-    <div className="planner-route-street-controls">
+    <div className="planner-route-street-controls" role="group" aria-label="街景播放控制">
+      <button className="button secondary" type="button" disabled={!tour.engaged || tour.distanceM <= 0}
+        aria-label="後退 8 秒" onClick={() => tour.skipContinuous(-8)}>
+        <Rewind size={16} aria-hidden="true" />後退
+      </button>
       <button className="button primary" type="button" disabled={tour.reducedMotion || !tour.position} onClick={onPlayback}>
         {tour.playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} fill="currentColor" aria-hidden="true" />}
-        {tour.playing ? '暫停' : finished ? '重播 A → B' : '播放 A → B'}
+        {tour.playing ? '暫停' : finished ? '重播' : '播放'}
       </button>
-      {tour.engaged && <>
-        <progress max={tour.model.distanceM || 1} value={tour.distanceM} aria-label="A 到 B 路線預覽進度" />
-        {finished && <p role="status">已到終點 B</p>}
-      </>}
-      {tour.reducedMotion && <p>已依裝置設定減少動態，可從「各段路況」查看路線。</p>}
+      <button className="button secondary" type="button" disabled={!tour.position || finished}
+        aria-label="快進 8 秒" onClick={() => tour.skipContinuous(8)}>
+        <FastForward size={16} aria-hidden="true" />快進
+      </button>
     </div>
+    {finished && <p className="planner-source-note" role="status">已到終點 B</p>}
+    {tour.reducedMotion && <p className="planner-source-note">裝置已啟用減少動態，可手動後退或快進。</p>}
     {street ? <div className="planner-photo-card">
-      <p><strong>Mapillary 街景</strong> · 取景點{distanceLabel(street.distanceM)}{street.point.date && ` · ${street.point.date}`}</p>
+      <StreetPreview key={street.key} imageKey={street.key} date={street.point.date} link={street.link} />
       {reviewedPavement[street.key] && <p><strong>街景判讀</strong> · {reviewedPavement[street.key]}</p>}
-      <div inert><iframe key={street.key} src={`https://www.mapillary.com/embed?image_key=${street.key}&style=photo`}
-        title="Mapillary 街景取景" loading="lazy" referrerPolicy="strict-origin" /></div>
-      <a href={street.link} target="_blank" rel="noreferrer">開啟 Mapillary 原圖</a>
     </div> : tour.engaged ? <div className="planner-map-only" role="status"><Map size={20} aria-hidden="true" />這段用地圖預覽</div>
       : <p className="planner-source-note" role="status">{failed ? '街景暫時無法載入，仍可播放地圖。' : index || !coordinates.some(inStreetReviewArea)
         ? '這條路線可使用地圖預覽。' : '正在找路線附近的街景…'}</p>}

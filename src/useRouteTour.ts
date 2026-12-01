@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { advanceTour, clampDistance, createTour, positionAt } from './route-tour'
 import type { TourRoute } from './route-tour'
 
+const continuousPreviewSeconds = 48
+
 export function useMediaQuery(query: string) {
   const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
   useEffect(() => {
@@ -47,7 +49,7 @@ export function useRouteTour(route: TourRoute | null, selectedSegmentId: string)
       last = now
       setSaved(previous => {
         if (previous.key !== key || !previous.playing) return previous
-        const next = advanceTour(model, previous.distanceM, elapsed / 1000 * model.distanceM / 48 * previous.speed, previous.pauseEach)
+        const next = advanceTour(model, previous.distanceM, elapsed / 1000 * model.distanceM / continuousPreviewSeconds * previous.speed, previous.pauseEach)
         return { ...previous, distanceM: next.distanceM, playing: !next.stopped,
           notice: next.complete ? '預演完成。可重新播放或查看路段。' : next.stopped ? `已到第 ${(positionAt(model, next.distanceM)?.leg.index ?? 0) + 1} 段，預演已暫停。` : '' }
       })
@@ -74,6 +76,12 @@ export function useRouteTour(route: TourRoute | null, selectedSegmentId: string)
   return {
     ...playback, playing: playback.playing && !reducedMotion, model, position, reducedMotion,
     seek, selectSegment, toggle, step,
+    skipContinuous: (seconds: number) => {
+      const distanceM = clampDistance((playback.engaged ? playback.distanceM : 0) +
+        seconds * model.distanceM / continuousPreviewSeconds, model.distanceM)
+      update({ distanceM, playing: playback.playing && distanceM < model.distanceM, engaged: true,
+        pauseEach: false, following: true, notice: '' })
+    },
     toggleContinuous: () => {
       if (reducedMotion || !position) return
       const restart = !playback.engaged || playback.distanceM >= model.distanceM

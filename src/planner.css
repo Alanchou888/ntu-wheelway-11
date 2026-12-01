@@ -106,12 +106,12 @@
 .planner-route-photos h3 { margin: 0 0 8px; font-size: 15px; }
 .planner-photo-card { display: grid; gap: 6px; min-width: 0; margin-bottom: 12px; }
 .planner-photo-card p { margin: 0; font-size: 12px; line-height: 1.55; color: var(--muted); }
-.planner-route-street-controls { display: grid; gap: 6px; margin-bottom: 8px; }
-.planner-route-street-controls .button { justify-self: start; min-height: 44px; }
-.planner-route-street-controls progress { width: 100%; height: 8px; accent-color: #205db6; }
-.planner-route-street-controls p { margin: 0; font-size: 12px; color: var(--muted); }
+.planner-route-street-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.planner-route-street-controls .button { justify-content: center; min-height: 44px; padding-inline: 4px; }
 .planner-map-only { display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 72px; border-radius: 8px; background: #eef5fd; color: #294b6a; font-size: 13px; }
-.planner-photo-card iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; background: #eef2f6; }
+.planner-street-image { display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #eef2f6; color: var(--muted); font-size: 13px; }
+.planner-street-image img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.planner-street-credit a { color: inherit; text-underline-offset: 2px; }
 .planner-photo-card > :is(a, button) { justify-self: start; min-height: 44px; display: inline-flex; align-items: center; }
 .planner-route-notes { margin: 10px 0; }
 .planner-route-notes:empty { display: none; }

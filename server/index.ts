@@ -1,4 +1,5 @@
 import { communityApi } from './community'
+import { streetPreview } from './street-preview'
 import type { CommunityEnv } from './community'
 import { buildDemoRoutes } from '../src/routes'
 import { buildWalkedRoutes } from '../src/walked-routes'
@@ -17,6 +18,7 @@ interface Env extends CommunityEnv { ASSETS: { fetch(request: Request): Promise<
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const path = new URL(request.url).pathname
+    if (path.startsWith('/api/street-preview/')) return streetPreview(request, env.ASSETS)
     if (path.startsWith('/api/community/')) return communityApi(request,env,ids,lines,reportRoads)
     if (/^\/(?:team|templates)(?:\/|$)/.test(path)) return new Response('Not found', { status: 404 })
     return env.ASSETS.fetch(request)
