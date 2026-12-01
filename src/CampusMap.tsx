@@ -567,14 +567,15 @@ export default function CampusMap(props: Props) {
   },[props.communityFocus,props.layoutKey,props.screen,device.session,mapPicking])
 
   useEffect(() => {
-    if (props.discoveryActive || mapPicking || fittedView.current === fitKey || (theme === 'facilities' && !props.catalogPlaces)) return
+    if (tripActive || props.discoveryActive || mapPicking || fittedView.current === fitKey || (theme === 'facilities' && !props.catalogPlaces)) return
     const timer = window.setTimeout(() => {
+      if (actions.current.trip) return
       fittedView.current = fitKey
       device.session.setFollowing(false)
       fitRoutes()
     }, 220)
     return () => clearTimeout(timer)
-  }, [fitKey, theme, props.catalogPlaces, props.campus, props.discoveryActive, device.session, mapPicking])
+  }, [fitKey, theme, props.catalogPlaces, props.campus, props.discoveryActive, device.session, mapPicking, tripActive])
 
   useEffect(() => { if (mapPicking) mapPick.current?.focus({ preventScroll: true }) }, [mapPicking])
 
