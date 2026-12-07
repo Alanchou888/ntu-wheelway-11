@@ -5,12 +5,12 @@ import '@tomickigrzegorz/leaflet-rotate'
 import { Compass } from 'lucide-react'
 import { useTripHeading } from './trip-heading'
 import type { tripProgress } from './trip-progress'
-import { Layers3, MapPin, Minus, Plus, Scan, X, CloudOff } from 'lucide-react'
+import { Camera, Layers3, MapPin, Minus, Plus, Scan, X, CloudOff } from 'lucide-react'
 import type { Campus, CatalogCategory, CatalogPlace, Coordinate, MapTheme, Mode, Route, Screen } from './types'
 import { bottlenecks, lineMidpoint, routeCoordinates } from './routes'
 import { categories, reportState } from './community-model'
 import type { CommunityReport, CommunitySegment } from './community-model'
-import { isLiveLocation } from './device-location'
+import { isLiveLocation, withinLocationCoverage } from './device-location'
 import type { DeviceLocationSession } from './device-location'
 import { useDeviceLocation } from './useDeviceLocation'
 import LocationControls from './LocationControls'
@@ -23,9 +23,6 @@ import { drawPlannerMap } from './planner-map'
 import { routeConditionStyles } from './route-showcase'
 import { isCoordinate } from './routing-network'
 import type { PlannerMapOverlay } from './planner-map'
-import { streetCoverageColors, streetCoverageLabels, streetReviewDataRoot } from './street-evidence'
-import type { StreetCoverage, StreetReviewPoint } from './street-evidence'
-import { streetPointLabel } from './StreetMapPanel'
 
 interface Props {
   campus: Campus; routes: Route[]; selectedId: string; segmentId: string; mode: Mode; screen: Screen
@@ -43,10 +40,13 @@ interface Props {
   placeGroupIds?: string[]; onSelectPlaceGroup?: (ids: string[], category: 'field' | 'building') => void
   mapTheme?:MapTheme;onThemeChange?:(theme:MapTheme)=>void
   communityFocus?:{coordinate:Coordinate;request:number}
+  survey?: { pointsUrl: string; open: (point: string) => void }
   planner?: PlannerMapOverlay
   plannerPickError?: string
   onCancelPlannerPick?: () => void
-  street?: { points: StreetReviewPoint[]; selected?: StreetReviewPoint; onSelect: (point: StreetReviewPoint) => void; onCenter: (point: Coordinate) => void }
+}
+type SurveyPoint = {
+  id: string; label: string; coordinate: Coordinate; candidates: number; status: 'yes' | 'nearby' | 'pending'
 }
 const latlng = (p: Coordinate): L.LatLngTuple => [p[1], p[0]]
 const placeGroupIncludes = (place: CatalogPlace, ids?: string[]) => !ids || ids.includes(place.id)
@@ -83,13 +83,14 @@ export default function CampusMap(props: Props) {
   const layerButton=useRef<HTMLButtonElement>(null)
   const layerPanel = useRef<HTMLDivElement>(null)
   const [layersOpen, setLayersOpen] = useState(false)
-  const [showStreetCoverage, setShowStreetCoverage] = useState(false)
-  const [streetCoverageError, setStreetCoverageError] = useState(false)
   useEffect(()=>{if(!layersOpen)return;const close=(event:KeyboardEvent)=>{if(event.key==='Escape'){setLayersOpen(false);layerButton.current?.focus()}};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close)},[layersOpen])
   useEffect(() => {
     if (props.mapObscured) setLayersOpen(false)
     else if (layersOpen) layerPanel.current?.querySelector('button')?.focus({ preventScroll: true })
   }, [layersOpen, props.mapObscured])
+  const [showSurvey, setShowSurvey] = useState(false)
+  const [surveyLoadFailed, setSurveyLoadFailed] = useState(false)
+  const surveyUrl = props.survey?.pointsUrl
   const [showCampus, setShowCampus] = useState(true)
   const [showRamps, setShowRamps] = useState(false)
   const [showCommunity, setShowCommunity] = useState(true)
@@ -136,7 +137,7 @@ export default function CampusMap(props: Props) {
     const map=mapRef.current, current=locationActions.current.state
     if(!map||!current.fix||!isLiveLocation(current))return
     const padding=visiblePadding()
-    if(resetZoom && actions.current.trip && padding.usable) {
+    if(resetZoom && actions.current.trip && padding.usable && current.fix.accuracyM <= 100) {
       const zoom = 19
       const point = map.project(latlng(current.fix.coordinate), zoom)
       const offset = L.point((padding.topLeft[0] - padding.bottomRight[0]) / 2,
@@ -146,17 +147,17 @@ export default function CampusMap(props: Props) {
       else { tripZoomUntil.current = performance.now() + 700; map.flyTo(center, zoom, { duration: .65 }) }
       return
     }
-    if(resetZoom){
-      const position = latlng(current.fix.coordinate)
-      if (!padding.usable) map.setView(position, 17, { animate: false })
-      else {
-        const shift = L.point(padding.topLeft).subtract(L.point(padding.bottomRight)).divideBy(2)
-        map.setView(map.unproject(map.project(position, 17).subtract(shift), 17), 17, { animate: false })
-      }
+    if (resetZoom && padding.usable && current.fix.accuracyM > 100) {
+      const bounds = latlng(current.fix.coordinate)
+      map.fitBounds(L.latLng(bounds).toBounds(current.fix.accuracyM * 2), {
+        maxZoom: 17, paddingTopLeft: padding.topLeft, paddingBottomRight: padding.bottomRight, animate: false,
+      })
       return
     }
+    if(resetZoom)map.setZoom(17,{animate:false})
     if (actions.current.trip && performance.now() < tripZoomUntil.current) return
     if(padding.usable)map.panInside(latlng(current.fix.coordinate),{paddingTopLeft:padding.topLeft,paddingBottomRight:padding.bottomRight,animate:false})
+    else if (resetZoom) map.panTo(latlng(current.fix.coordinate), { animate: false })
   }
 
   const focusPlace=(fitResults = true)=>{
@@ -225,7 +226,6 @@ export default function CampusMap(props: Props) {
     pane.style.zIndex = '210'
     pane.style.pointerEvents = 'none'
     map.createPane('campusBuildings', rotatedPanes).style.zIndex = '370'
-    map.createPane('streetCoverage', rotatedPanes).style.zIndex = '390'
     if (props.campus.context) {
       L.geoJSON(props.campus.context, {
         pane: 'campusContext', interactive: false,
@@ -254,74 +254,36 @@ export default function CampusMap(props: Props) {
     return () => { observer.disconnect(); map.remove(); mapRef.current = null; routesRef.current = null; facilitiesRef.current = null; wmsRef.current = null; previewRef.current = null; ownMarkerRef.current=null;accuracyRef.current=null;ownFocusRef.current=0;placesRef.current=null;buildingClicksRef.current=null }
   }, [props.campus])
 
-  const streetActive = !!props.street
-  const panningToStreetPoint = useRef(false)
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !streetActive) return
-    const reportCenter = () => {
-      if (panningToStreetPoint.current) return
-      const padding = visiblePadding()
-      const size = map.getSize()
-      const center = padding.usable ? map.containerPointToLatLng([
-        (size.x + padding.topLeft[0] - padding.bottomRight[0]) / 2,
-        (size.y + padding.topLeft[1] - padding.bottomRight[1]) / 2,
-      ]) : map.getCenter()
-      actions.current.street?.onCenter([center.lng, center.lat])
-    }
-    reportCenter()
-    map.on('moveend', reportCenter)
-    return () => { map.off('moveend', reportCenter) }
-  }, [streetActive, props.campus])
-
-  const streetPoints = props.street?.points
-  const selectedStreetPoint = props.street?.selected
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map || !streetPoints) return
-    const layer = L.layerGroup().addTo(map)
-    for (const [index, point] of streetPoints.entries()) {
-      const active = selectedStreetPoint?.id === point.id
-      const marker = L.marker(latlng(point.coordinate), {
-        icon: L.divIcon({ className: `street-map-marker${active ? ' active' : ''}`, html: String(index + 1), iconSize: [34, 34] }),
-        title: `街景 ${index + 1}，${streetPointLabel(point)}`,
-        zIndexOffset: active ? 1500 : 1000,
-      }).on('click', () => actions.current.street?.onSelect(point)).addTo(layer)
-      marker.getElement()?.setAttribute('aria-label', `街景 ${index + 1}，${streetPointLabel(point)}`)
-    }
-    return () => { layer.remove() }
-  }, [streetPoints, selectedStreetPoint, props.campus])
-
-  useEffect(() => {
-    if (!selectedStreetPoint || props.mapObscured) return
-    const padding = visiblePadding()
-    if (!padding.usable) return
-    panningToStreetPoint.current = true
-    mapRef.current?.panInside(latlng(selectedStreetPoint.coordinate), {
-      paddingTopLeft: padding.topLeft, paddingBottomRight: padding.bottomRight, animate: false,
-    })
-    panningToStreetPoint.current = false
-  }, [selectedStreetPoint, props.layoutKey, props.mapObscured])
-
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map || !showStreetCoverage) return
-    const layer = L.layerGroup().addTo(map)
-    const controller = new AbortController()
-    setStreetCoverageError(false)
-    fetch(`${streetReviewDataRoot}/coverage.json`, { signal: controller.signal }).then(response => {
-      if (!response.ok) throw new Error('Street coverage unavailable')
-      return response.json() as Promise<StreetCoverage>
-    }).then(coverage => {
-      if (controller.signal.aborted) return
-      for (const state of [0, 1, 2]) {
-        const lines = coverage.lines.filter(([, , after]) => after === state).map(([, , , points]) => points.map(latlng))
-        L.polyline(lines, { pane: 'streetCoverage', color: streetCoverageColors[state], weight: 4,
-          dashArray: state === 0 ? '3 5' : state === 1 ? '9 4' : undefined, interactive: false }).addTo(layer)
+    if (!map || !surveyUrl || !showSurvey || mapPicking || props.mapObscured) return
+    const request = new AbortController()
+    const group = L.layerGroup().addTo(map)
+    setSurveyLoadFailed(false)
+    void fetch(surveyUrl, { signal: request.signal }).then(async response => {
+      if (!response.ok) throw new Error('Survey layer unavailable')
+      const points: SurveyPoint[] = await response.json()
+      if (request.signal.aborted) return
+      for (const point of points) {
+        if (!isCoordinate(point.coordinate)) continue
+        const exact = point.status === 'yes'
+        const near = point.status === 'nearby'
+        const label = `${point.id} ${point.label}，${exact ? '已對點' : near ? '有近旁照片，待對點' : '待補點'}${point.candidates ? `，${point.candidates} 張候選照片` : ''}`
+        const marker = L.marker(latlng(point.coordinate), {
+          icon: L.divIcon({
+            className: '',
+            html: `<span aria-hidden="true" style="display:block;width:14px;height:14px;border:2px solid white;border-radius:50%;background:${exact ? '#007963' : near ? '#6758a8' : '#bd6818'};box-shadow:0 0 0 1px #614c39"></span>`,
+            iconSize: [14, 14], iconAnchor: [7, 7],
+          }),
+          title: label,
+        })
+        marker.on('click', () => actions.current.survey?.open(point.id))
+        marker.addTo(group)
+        marker.getElement()?.setAttribute('aria-label', label)
       }
-    }).catch(() => { if (!controller.signal.aborted) setStreetCoverageError(true) })
-    return () => { controller.abort(); layer.remove() }
-  }, [showStreetCoverage, props.campus])
+    }).catch(() => { if (!request.signal.aborted) setSurveyLoadFailed(true) })
+    return () => { request.abort(); group.remove() }
+  }, [surveyUrl, showSurvey, mapPicking, props.mapObscured, props.campus])
 
   useEffect(() => {
     const map = mapRef.current, wms = wmsRef.current
@@ -655,7 +617,7 @@ export default function CampusMap(props: Props) {
     const timer = window.setTimeout(() => {
       if (actions.current.trip) return
       fittedView.current = fitKey
-      if (locationActions.current.state.following) return
+      device.session.setFollowing(false)
       fitRoutes()
     }, 220)
     return () => clearTimeout(timer)
@@ -790,6 +752,9 @@ export default function CampusMap(props: Props) {
     </div>}
     {!props.planner && <div className="map-title-pill"><span>臺大公館校區</span><span className="map-title-divider" /><span className="muted">總圖書館與博雅教學館</span></div>}
     <div className="map-actions">
+      {props.survey && !mapPicking && <button type="button" className="map-tool"
+        title="453 現勘照片" aria-label="453 現勘照片" aria-haspopup="dialog"
+        onClick={() => props.survey?.open('')}><Camera size={20} aria-hidden="true" /></button>}
       {tripActive && <div className="trip-compass">
         <button type="button" className="map-tool" aria-label="地圖方向" aria-expanded={showCompass} onClick={() => setShowCompass(!showCompass)}><Compass size={20} aria-hidden="true" /></button>
         {showCompass && <div className="trip-orientations" role="group" aria-label="地圖方向">
@@ -806,7 +771,7 @@ export default function CampusMap(props: Props) {
       </div>}
       <button ref={layerButton} className={`map-tool map-theme-tool ${layersOpen ? 'active' : ''}`} onClick={() => setLayersOpen(!layersOpen)} aria-label="地圖圖例與圖層" aria-expanded={layersOpen} title="圖例與圖層"><Layers3 size={20} aria-hidden="true" /><span>{showWalkedPoints ? '圖例' : (mapThemes.find(t=>t.id===theme)?.label ?? '圖層')}</span></button>
       <button className="map-tool" onClick={()=>{device.session.setFollowing(false);if(props.discoveryActive)props.onReturnRoutes?.();fitRoutes()}} aria-label={props.routes.length||props.planner?'回到完整路線':'回到校園總覽'} title={props.routes.length||props.planner?'回到完整路線':'回到校園總覽'}><Scan size={20} aria-hidden="true" /></button>
-      {props.screen!=='editor'&&<LocationControls state={device.state} session={device.session} onActivity={()=>actions.current.onLocationActivity?.()}/>}
+      {props.screen!=='editor'&&<LocationControls state={device.state} session={device.session} inCoverage={!device.state.fix||withinLocationCoverage(device.state.fix,props.campus.paths.flatMap(path=>path.coordinates))} onActivity={()=>actions.current.onLocationActivity?.()}/>}
       <div className="mobile-map-zoom" role="group" aria-label="縮放地圖">
         <button className="map-tool" onClick={() => mapRef.current?.zoomIn()} disabled={zoom >= 20} aria-label="放大地圖"><Plus size={19} aria-hidden="true" /></button>
         <button className="map-tool" onClick={() => mapRef.current?.zoomOut()} disabled={zoom <= 15} aria-label="縮小地圖"><Minus size={19} aria-hidden="true" /></button>
@@ -833,12 +798,11 @@ export default function CampusMap(props: Props) {
       </div>}
       {props.onThemeChange&&<><ThemeChooser theme={theme} showSlope={props.routes.some(route => route.segments.some(segment => segment.maxSlopePercent !== null))} onChange={next=>{props.onThemeChange?.(next);setLayersOpen(false);layerButton.current?.focus()}} /><ThemeLegend theme={theme} simulatedSlopes={simulatedSlopes}/></>}
       <label><input type="checkbox" checked={showCampus} onChange={e => setShowCampus(e.target.checked)} /><span>臺大校園建物與道路</span></label>
-      <label><input type="checkbox" checked={showStreetCoverage} onChange={e => setShowStreetCoverage(e.target.checked)} /><span>街景覆蓋</span></label>
-      {showStreetCoverage && (streetCoverageError ? <p role="status">街景覆蓋暫時無法載入。</p> :
-        <ul className="street-coverage-key">{streetCoverageLabels.map((label, index) =>
-          <li key={label}><i style={{ borderColor: streetCoverageColors[index], borderTopStyle: index === 0 ? 'dotted' : index === 1 ? 'dashed' : 'solid' }} />{label}</li>)}</ul>)}
       <label><input type="checkbox" checked={showFacilities} disabled={theme!=='routes'} onChange={e => setShowRamps(e.target.checked)} /><span>公開斜坡道 <small>{props.campus.facilities.length} 個</small></span></label>
       <label><input type="checkbox" checked={theme==='conditions'||theme==='routes'&&showCommunity} disabled={theme!=='routes'} onChange={e=>setShowCommunity(e.target.checked)}/><span>社群路況 <small>{props.communityReports?.length??0} 則</small></span></label>
+      {props.survey && <label><input type="checkbox" checked={showSurvey}
+        onChange={event => setShowSurvey(event.target.checked)} /><span>453 現勘待補點</span></label>}
+      {props.survey && showSurvey && <p role="status">{surveyLoadFailed ? '待補點暫時無法載入。' : '橙色為待補點，紫色為已有近旁照片。點選可查看比對資料。'}</p>}
       <p>公開點位尚未實地查核。</p>
     </div>,rootRef.current?.closest('.route-workspace')??document.body)}
     {(baseError || (showCampus && campusError)) && <div className="map-network-note" role="status"><CloudOff size={15} />{baseError ? '底圖暫時無法載入，仍可查看動線與清單。' : '校園圖層暫時無法載入，仍可使用底圖與動線。'}</div>}

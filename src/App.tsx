@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, Bookmark, BookOpen, Camera, ChevronDown, Chevron
 import CampusMap from './CampusMap'
 import type { Campus, CatalogCategory, CatalogPlace, Coordinate, Entrance, NavigationState, Route, Segment } from './types'
 import { buildWalkedRoutes, walkedDistanceLabel } from './walked-routes'
-import { formatDate, formatDistance, fromHash, lineDistance, lineMidpoint, routeCoordinates } from './routes'
+import { formatDate, formatDistance, fromHash, lineDistance, lineMidpoint } from './routes'
 import { publicHash, publicNavigation } from './public-navigation'
 import { favoriteFor, readFavorites, readTravelRole, resolveSharedRoute, writeFavorites, writeTravelRole } from './product'
 import type { Favorite } from './product'
@@ -39,10 +39,8 @@ import type { PlannedLeg, PlannedRoute } from './routing-plan'
 import { inRoutingBounds, pilotRoutingBounds } from './routing-network'
 import { useRoutingNetwork } from './useRoutingNetwork'
 import { conditionDataReady, validateReportPoint } from './road-conditions'
-import { inStreetReviewArea, streetMapPoints } from './street-evidence'
-import type { StreetReviewFocus, StreetReviewPoint } from './street-evidence'
-import { useStreetReviewIndex } from './RouteEvidencePhotos'
-import StreetMapPanel from './StreetMapPanel'
+import { inStreetReviewArea } from './street-evidence'
+import type { StreetReviewFocus } from './street-evidence'
 import { campusExample } from './campus-showcase'
 import type { ContributionTask } from './Community'
 import './product.css'
@@ -77,8 +75,8 @@ function defaultSheetSize(state: NavigationState): SheetSize {
   return state.screen === 'compare' && !state.placeId && !state.category ? 'map' : 'half'
 }
 
-function CampusHome({ headingId, onPlan, onBrowse, onTasks, onExamples }: {
-  headingId: string; onPlan: () => void; onBrowse: () => void; onTasks: () => void; onExamples?: () => void
+function CampusHome({ headingId, onPlan, onBrowse, onTasks, onSurvey, onExamples }: {
+  headingId: string; onPlan: () => void; onBrowse: () => void; onTasks: () => void; onSurvey: () => void; onExamples?: () => void
 }) {
   return <section className="direction-picker" aria-labelledby={headingId}>
     <div className="demo-route-heading">
@@ -88,11 +86,39 @@ function CampusHome({ headingId, onPlan, onBrowse, onTasks, onExamples }: {
       <button className="button primary planner-start" type="button" onClick={onPlan}>規劃路線<ArrowRight size={14} aria-hidden="true" /></button>
     </div>
     <div className="campus-home-actions">
+      <button className="button secondary" type="button" onClick={onSurvey} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />453 現勘照片</button>
       <button className="button secondary" onClick={onBrowse}><MapIcon size={16} aria-hidden="true" />校園建物</button>
       <button className="button secondary" onClick={onTasks} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />幫忙補路況</button>
       {onExamples && <button className="button plain" onClick={onExamples}>查看展示資料</button>}
     </div>
   </section>
+}
+
+const surveyPath = `${import.meta.env.BASE_URL}field/453-survey/`
+
+function FieldSurveyDialog({ point, onClose }: { point: string; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const trigger = document.activeElement
+    const dialog = ref.current
+    dialog?.showModal()
+    return () => {
+      dialog?.close()
+      if (trigger instanceof HTMLElement) trigger.focus({ preventScroll: true })
+    }
+  }, [])
+  const source = `${surveyPath}index.html${point ? `?point=${encodeURIComponent(point)}` : ''}`
+  return <dialog ref={ref} className="sources-dialog" aria-labelledby="field-survey-title"
+    style={{ width: 'min(1150px, calc(100% - 1rem))', maxWidth: 'none', padding: '.75rem' }}
+    onCancel={event => { event.preventDefault(); onClose() }}
+    onClick={event => { if (event.target === event.currentTarget) onClose() }}>
+    <div className="dialog-header">
+      <h2 id="field-survey-title">453 現勘照片</h2>
+      <button className="icon-button" type="button" onClick={onClose} aria-label="關閉現勘照片"><X size={22} /></button>
+    </div>
+    <iframe title="現勘照片、街景與 PDF 待補點" src={source}
+      style={{ display: 'block', width: '100%', height: '75dvh', border: 0 }} />
+  </dialog>
 }
 
 function SourceDialog({ campus, onClose }: { campus: Campus; onClose: () => void }) {
@@ -149,7 +175,7 @@ function SegmentInfo({ segment, onSelectField, onStreetReview }: {
     {fields.length ? <FieldLinks points={fields} prefix="segment" onSelect={onSelectField} />
       : <p className="segment-no-points">這一段尚無實勘點。</p>}
     {!segment.approximate && segment.coordinates.some(inStreetReviewArea) && <div className="place-evidence-actions">
-      <button type="button" className="button secondary" onClick={onStreetReview}><Camera size={16} aria-hidden="true" />查看沿途街景</button>
+      <button type="button" className="button secondary" onClick={onStreetReview} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />查看沿途街景</button>
     </div>}
     <details className="evidence-details segment-measurements">
       <summary>全段通行資料<ChevronDown size={15} aria-hidden="true" /></summary>
@@ -178,20 +204,17 @@ export default function App() {
   const [placeFeedback, setPlaceFeedback] = useState('')
   const [placeGroup, setPlaceGroup] = useState<{ ids: string[]; title: string; category: 'field' | 'building' }>()
   const [showSources, setShowSources] = useState(false)
-  const [streetReview,setStreetReview]=useState<{tasks?: boolean; source?: { point?: StreetReviewPoint }}>()
+  const [surveyPoint, setSurveyPoint] = useState<string | null>(null)
+  const [streetReview,setStreetReview]=useState<{focus?: StreetReviewFocus; tasks?: boolean} | undefined>(
+    ()=>new URLSearchParams(window.location.search).has('street-review') ? {} : undefined)
   const streetReviewTrigger=useRef<HTMLElement | null>(null)
-  const [streetMap, setStreetMap] = useState<{ focus?: StreetReviewFocus; point?: StreetReviewPoint } | undefined>(
-    () => new URLSearchParams(window.location.search).has('street-review') ? {} : undefined)
-  const [streetCenter, setStreetCenter] = useState<Coordinate>()
-  const streetMapOrigin = useRef<{ size: SheetSize; trigger: HTMLElement | null }>(undefined)
-  const streetIndex = useStreetReviewIndex(!!streetMap)
   const [copyMessage, setCopyMessage] = useState('')
   const [copyFallback, setCopyFallback] = useState(false)
   const [favorites, setFavorites] = useState(readFavorites)
   const [travelRole, setTravelRole] = useState(readTravelRole)
   const [favoriteMessage, setFavoriteMessage] = useState('')
   const [undoFavorites, setUndoFavorites] = useState<Favorite[] | null>(null)
-  const [sheetSize, setSheetSize] = useState<SheetSize>(() => streetMap ? 'half' : defaultSheetSize(state))
+  const [sheetSize, setSheetSize] = useState<SheetSize>(() => defaultSheetSize(state))
   const [pendingTask] = useState(pendingContribution)
   const [communityOpen, setCommunityOpen] = useState(!!pendingTask)
   const [communityIntent, setCommunityIntent] = useState<CommunityIntent>(pendingTask ?? { segmentId: '' })
@@ -261,11 +284,6 @@ export default function App() {
     return point?.attention ? [point] : []
   })
   const mapScreen = state.screen !== 'help' && state.screen !== 'saved'
-  const streetFocus = streetMap?.focus
-  const streetPoints = useMemo(() => streetMapPoints(streetIndex.index?.points ?? [],
-    streetFocus?.coordinates ?? (streetCenter ? [streetCenter] : [])), [streetIndex.index, streetFocus, streetCenter])
-  const streetMarkers = useMemo(() => streetMap?.point && !streetPoints.some(point => point.id === streetMap.point?.id)
-    ? [...streetPoints, streetMap.point] : streetPoints, [streetMap?.point, streetPoints])
   const hasPlaceList = !!state.category || browsingPlaces || !!placeQuery.trim()
 
   const currentPanel = () => panelRef.current?.querySelector<HTMLElement>('.panel-main')
@@ -289,7 +307,6 @@ export default function App() {
         setSheetSize(defaultSheetSize(next))
         setPlaceGroup(group => next.screen === state.screen && group?.category === next.category ? group : undefined)
         if (next.screen !== state.screen) {
-          setStreetMap(undefined)
           setPlannerPicking(null)
           setCommunityPicking(false)
           setDraftRoute(undefined)
@@ -328,7 +345,6 @@ export default function App() {
   const navigate = (patch: Partial<NavigationState>) => {
     const next = publicNavigation({ ...state, ...(patch.screen ? { placeId: undefined, category: undefined } : {}), ...patch })
     if (patch.screen) {
-      setStreetMap(undefined)
       setPlannerPicking(null)
       setCommunityPicking(false)
       if (patch.screen !== 'plan') {
@@ -458,51 +474,8 @@ export default function App() {
   }
   const openStreetReview = (focus?: StreetReviewFocus, tasks = false) => {
     tour.pause()
-    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    if (tasks) {
-      streetReviewTrigger.current = trigger
-      setStreetReview({ tasks: true })
-      return
-    }
-    if (!mapScreen) showDirections()
-    setPlannerPicking(null)
-    setCommunityPicking(false)
-    streetMapOrigin.current = { size: mapScreen ? sheetSize : 'map', trigger }
-    setStreetCenter(undefined)
-    setStreetMap({ focus })
-    setSheetSize('half')
-    requestAnimationFrame(() => document.getElementById('street-map-heading')?.focus({ preventScroll: true }))
-  }
-  const closeStreetMap = () => {
-    setStreetMap(undefined)
-    const url = new URL(window.location.href)
-    if (url.searchParams.has('street-review')) {
-      url.searchParams.delete('street-review')
-      window.history.replaceState(window.history.state, '', url)
-    }
-    const origin = streetMapOrigin.current
-    setSheetSize(origin?.size ?? defaultSheetSize(state))
-    requestAnimationFrame(() => (origin?.trigger?.isConnected ? origin.trigger : document.getElementById('street-review-open'))?.focus({ preventScroll: true }))
-  }
-  const chooseStreetPoint = (point: StreetReviewPoint) => {
-    setStreetMap(current => current && { ...current, point })
-    if (mobile && sheetSize !== 'half') setSheetSize('half')
-    requestAnimationFrame(() => {
-      const photo = document.getElementById('street-map-photo-heading')
-      photo?.focus({ preventScroll: true })
-      photo?.scrollIntoView({ block: 'nearest' })
-    })
-  }
-  const openStreetSources = (point?: StreetReviewPoint) => {
     streetReviewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    setStreetReview({ source: { point } })
-  }
-  const toggleStreetMap = () => {
-    if (streetMap) return closeStreetMap()
-    if (planned) return openStreetReview({ name: '沿途街景', coordinates: planned.coordinates })
-    if (selectedPlace) return openStreetReview({ name: selectedPlace.name, coordinates: [selectedPlace.coordinate] })
-    if (selected && state.screen === 'detail') return openStreetReview({ name: '沿途街景', coordinates: routeCoordinates(selected) })
-    openStreetReview()
+    setStreetReview({ focus, tasks })
   }
   const closeStreetReview = (restoreFocus = true) => {
     setStreetReview(undefined)
@@ -642,6 +615,7 @@ export default function App() {
   const exampleIds = catalog?.places.filter(campusExample).map(place => place.id) ?? []
   const renderHome = (headingId: string) => <CampusHome headingId={headingId} onPlan={startPlanning}
     onBrowse={() => chooseCategory('building')} onTasks={() => openStreetReview(undefined, true)}
+    onSurvey={() => setSurveyPoint('')}
     onExamples={exampleIds.length ? () => choosePlaceGroup(exampleIds, 'building', '校園展示資料') : undefined} />
   const collapsed = discovering
     ? <div className="sheet-route-summary"><div><strong>{selectedPlace?.name ?? placesTitle}</strong></div><button onClick={() => setSheetSize('half')}>查看資訊</button></div>
@@ -658,10 +632,10 @@ export default function App() {
       <button className="brand" onClick={showDirections} aria-label="輪椅友善路徑導航系統，返回地圖"><span className="brand-symbol"><RouteIcon size={25} aria-hidden="true" /></span><span><strong>輪椅友善路徑導航系統</strong></span></button>
       <nav className="product-nav" aria-label="主要功能">
         {navItems.map(item => {
-          const active = item.screen === 'compare' ? mapScreen && !streetMap : state.screen === item.screen
+          const active = item.screen === 'compare' ? mapScreen : state.screen === item.screen
           return <button key={item.screen} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} onClick={() => item.screen === 'compare' ? showDirections() : navigate({ screen: item.screen })}><item.icon size={17} aria-hidden="true" /><span>{item.label}</span></button>
         })}
-        <button id="street-review-open" className={streetMap ? 'street-review-open active' : 'street-review-open'} onClick={toggleStreetMap} aria-pressed={!!streetMap}><Camera size={17} aria-hidden="true" /><span>街景</span></button>
+        <button id="street-review-open" className="street-review-open" onClick={()=>openStreetReview()} aria-haspopup="dialog"><Camera size={17} aria-hidden="true" /><span>街景</span></button>
         <button disabled={!campus} onClick={() => openCommunity()} aria-haspopup="dialog"><MessageSquare size={17} aria-hidden="true" /><span>路況</span></button>
       </nav>
     </header>
@@ -676,15 +650,10 @@ export default function App() {
         {loading ? <><LoaderCircle className="spinner" size={28} /><h1>載入校園路線</h1></>
           : loadError && <><TriangleAlert size={32} /><h1>地圖資料暫時無法載入</h1><button className="button primary" onClick={retryCampus}>重新載入</button></>}
       </main>
-      : <main className={`workspace route-workspace ${catalog && !planning && !streetMap ? 'has-discovery' : ''}`} data-discovering={discovering || !!streetMap} data-has-place={!!selectedPlace} data-sheet={sheetSize} data-screen={state.screen} data-planner-picking={!!plannerPicking || communityPicking}>
-      <MapSheet label={streetMap ? '街景' : discovering ? '地點資訊' : planning ? '路線規劃' : state.screen === 'compare' ? '臺大校園找路' : '路線資訊'} size={sheetSize} onSize={setSheetSize}
-        showControls={!!streetMap || !plannerPicking && !communityPicking && (state.screen !== 'compare' || discovering || sheetSize !== 'map')} mobile={mobile} panelRef={panelRef}
-        collapsed={streetMap ? <div className="sheet-route-summary"><button onClick={() => setSheetSize('half')}>查看街景點位</button></div> : collapsed}>
-        {streetMap && <div className="panel-main street-map-content"><StreetMapPanel
-          title={streetFocus?.name ?? '附近街景'} points={streetPoints} selected={streetMap.point}
-          loading={!streetIndex.index && !streetIndex.failed} failed={streetIndex.failed}
-          onChoose={chooseStreetPoint} onClose={closeStreetMap} onSources={openStreetSources} /></div>}
-        <div className="panel-main" key={state.screen} hidden={!!streetMap}>
+      : <main className={`workspace route-workspace ${catalog && !planning ? 'has-discovery' : ''}`} data-discovering={discovering} data-has-place={!!selectedPlace} data-sheet={sheetSize} data-screen={state.screen} data-planner-picking={!!plannerPicking || communityPicking}>
+      <MapSheet label={discovering ? '地點資訊' : planning ? '路線規劃' : state.screen === 'compare' ? '臺大校園找路' : '路線資訊'} size={sheetSize} onSize={setSheetSize}
+        showControls={!plannerPicking && !communityPicking && (state.screen !== 'compare' || discovering || sheetSize !== 'map')} mobile={mobile} panelRef={panelRef} collapsed={collapsed}>
+        <div className="panel-main" key={state.screen}>
           {placeFeedback && <p className="place-endpoint-feedback" role="status">{placeFeedback}</p>}
           {discovering && catalog && (selectedPlace ? <>
             <CatalogStatus loading={false} error={placeData.error} onRetry={placeData.retry} />
@@ -788,7 +757,7 @@ export default function App() {
         </div>
       </MapSheet>
 
-      {catalog && !planning && !communityPicking && !streetMap && <PlaceSearch places={catalog.places} query={placeQuery} category={state.category} selected={selectedPlace} recent={recentPlaces}
+      {catalog && !planning && !communityPicking && <PlaceSearch places={catalog.places} query={placeQuery} category={state.category} selected={selectedPlace} recent={recentPlaces}
         onQuery={value => {
           if (value.trim()) rememberRouteView()
           tour.pause(); setPlaceGroup(undefined); setBrowsingPlaces(false); setPlaceQuery(value)
@@ -809,8 +778,8 @@ export default function App() {
           tour.pause(); setPlaceQuery(''); setBrowsingPlaces(false); navigate({ mapTheme, placeId: undefined, category: undefined })
           if (mobile) setSheetSize('map')
         }}
-        communityFocus={communityFocus} catalogPlaces={streetMap ? undefined : catalog?.places} catalogCategory={state.category} catalogQuery={placeQuery}
-        street={streetMap ? { points: streetMarkers, selected: streetMap.point, onSelect: chooseStreetPoint, onCenter: point => { if (!streetFocus) setStreetCenter(point) } } : undefined}
+        survey={planning || state.screen !== 'compare' ? undefined : { pointsUrl: `${surveyPath}points.json`, open: setSurveyPoint }}
+        communityFocus={communityFocus} catalogPlaces={catalog?.places} catalogCategory={state.category} catalogQuery={placeQuery}
         selectedPlaceId={state.placeId} discoveryActive={discovering} onSelectPlace={choosePlaceById} placeGroupIds={placeGroup?.ids}
         onSelectPlaceGroup={choosePlaceGroup} onReturnRoutes={clearDiscovery} communityReports={community.reports}
         communitySegments={reportSegments} onSelectCommunity={openCommunity}
@@ -832,9 +801,10 @@ export default function App() {
         onSelectSegment={id => { const route = routes.find(item => item.segments.some(segment => segment.id === id)); if (route) openRoute(route, id) }} />
     </main>}
     <OfflineStatus />
+    {surveyPoint !== null && <FieldSurveyDialog point={surveyPoint} onClose={() => setSurveyPoint(null)} />}
     {showSources && campus && <SourceDialog campus={{ ...campus, sources: [...campus.sources, ...(catalog?.sources.filter(source => !campus.sources.some(existing => existing.id === source.id)) ?? [])] }} onClose={() => setShowSources(false)} />}
     {streetReview && <Suspense fallback={<p className="sr-only" role="status">載入校園街景…</p>}><StreetReviewDialog
-      source={streetReview.source} tasks={streetReview.tasks} reports={community.reports} onClose={() => closeStreetReview()}
+      focus={streetReview.focus} tasks={streetReview.tasks} reports={community.reports} onClose={() => closeStreetReview()}
       onField={catalog ? id => { closeStreetReview(false); choosePlaceById(id) } : undefined}
       onReport={campus ? (coordinate, task) => { closeStreetReview(false); openCommunity('', coordinate, false, task?.kind === 'width' ? 'widthCm' : undefined, task) } : undefined}
       onViewReport={segmentId => { closeStreetReview(false); openCommunity(segmentId) }}
