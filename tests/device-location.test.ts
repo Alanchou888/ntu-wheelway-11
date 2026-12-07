@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { accuracyLabel, DeviceLocationSession, isLiveLocation, LOCATION_FRESH_MS, locationRoutingArea, parseDeviceFix } from '../src/device-location'
-import { pilotRoutingBounds } from '../src/routing-network'
+import { accuracyLabel, DeviceLocationSession, isLiveLocation, LOCATION_FRESH_MS, parseDeviceFix, withinLocationCoverage } from '../src/device-location'
 
 let now:number
 let success:PositionCallback[]
@@ -60,9 +59,22 @@ describe('position quality and recovery',()=>{
     expect(provider.clearWatch).toHaveBeenCalledWith(0)
     expect(session.snapshot().fix).toBeNull()
   })
-  it.each([1,2,3])('handles error code %i without automatic permission requests',code=>{
+  it.each([2,3])('retries an initial positioning error %i with approximate accuracy',code=>{
     const session=new DeviceLocationSession(provider,true,()=>now);session.start();failure[0]({code} as GeolocationPositionError)
-    expect(session.snapshot().status).toBe('error');expect(session.snapshot().following).toBe(false);expect(session.snapshot().message.length).toBeGreaterThan(10);expect(provider.clearWatch).toHaveBeenCalledWith(0);expect(provider.watchPosition).toHaveBeenCalledTimes(1)
+    expect(session.snapshot().status).toBe('requesting')
+    expect(provider.clearWatch).toHaveBeenCalledWith(0)
+    expect(provider.watchPosition).toHaveBeenLastCalledWith(expect.any(Function),expect.any(Function),{enableHighAccuracy:false,maximumAge:LOCATION_FRESH_MS,timeout:20_000})
+    success[0](fix({longitude:122}))
+    expect(session.snapshot().fix).toBeNull()
+    success[1](fix({accuracy:340}))
+    expect(session.snapshot()).toMatchObject({status:'tracking',following:true,fix:{accuracyM:340}})
+  })
+  it('only tries approximate positioning once and keeps permission denial terminal',()=>{
+    const session=new DeviceLocationSession(provider,true,()=>now);session.start()
+    failure[0]({code:3} as GeolocationPositionError);failure[1]({code:3} as GeolocationPositionError)
+    expect(session.snapshot().status).toBe('error');expect(provider.watchPosition).toHaveBeenCalledTimes(2)
+    session.start();failure[2]({code:1} as GeolocationPositionError)
+    expect(session.snapshot().status).toBe('error');expect(provider.watchPosition).toHaveBeenCalledTimes(3)
   })
   it('clears prior location when permission is revoked',()=>{
     const session=new DeviceLocationSession(provider,true,()=>now);session.start();success[0](fix());failure[0]({code:1} as GeolocationPositionError);expect(session.snapshot().fix).toBeNull()
@@ -92,16 +104,11 @@ describe('position quality and recovery',()=>{
     for(const value of [fix({latitude:91}),fix({longitude:181}),fix({accuracy:-1}),fix({longitude:NaN}),fix({},now-LOCATION_FRESH_MS-1),fix({},now+6000)])expect(()=>parseDeviceFix(value,now)).toThrow()
     expect(parseDeviceFix(fix({accuracy:0}),now).accuracyM).toBe(0)
   })
-  it('distinguishes campus positions, outside planning bounds, and overlapping GPS uncertainty',()=>{
-    const area = (longitude:number, latitude:number, accuracy=13) =>
-      locationRoutingArea(parseDeviceFix(fix({longitude,latitude,accuracy}),now),pilotRoutingBounds)
-    expect(area(121.5410552,25.0174983)).toBe('inside')
-    expect(area(121.5366969,25.01889)).toBe('inside')
-    expect(area(121.545662,25.019381)).toBe('inside')
-    expect(area(121.56,25.02)).toBe('outside')
-    expect(area(121.55009,25.02)).toBe('boundary')
-    expect(area(121.55009,25.02,5)).toBe('outside')
-    expect(area(121.55,25.02)).toBe('inside')
+  it('uses the fixed campus coverage without changing route endpoints',()=>{
+    const points:[number,number][]=[[121.535,25.016],[121.541,25.02]]
+    expect(withinLocationCoverage(parseDeviceFix(fix(),now),points)).toBe(true)
+    expect(withinLocationCoverage(parseDeviceFix(fix({longitude:121.56}),now),points)).toBe(false)
+    expect(withinLocationCoverage(parseDeviceFix(fix(),now),[])).toBe(false)
     expect(accuracyLabel(1500)).toBe('約 1.5 公里')
   })
 })
