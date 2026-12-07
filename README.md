@@ -2,9 +2,19 @@
 
 第 11 組輪椅友善路徑導航系統的 Web App 原始碼。可搜尋臺北市景點、公廁和捷運無障礙出入口，在公館、臺大到大安森林公園一帶沿公開路網試算，也可看總圖與博雅的實勘路線、照片與單點量測。
 
-公開測試網址：https://ntu-wheelway-11.hsb7023.chatgpt.site/
+上游公開測試站（由上游專案維護）：https://ntu-wheelway-11.hsb7023.chatgpt.site/
 
-Public GitHub repo：https://github.com/Alanchou888/ntu-wheelway-11
+上游 GitHub：https://github.com/Alanchou888/ntu-wheelway-11
+
+## 最新更新 · v2.5.2-field-review
+
+**2026-12-07｜現勘照片與定位修正**
+
+- **看現勘照片**。開啟輪椅導航地圖上的「453 現勘照片」，可以依影片和秒數查看 **449 張影片截圖**及 **11 張現勘照片**。公開版採用路面裁切圖。街景參考連回原平台。 [逐張照片索引](public/field/453-survey/frame-matches.csv)
+- **查待補點**。在「圖例與圖層」開啟「453 現勘待補點」，可從地圖查看 **111 個 PDF 點位**（主線 82 點、支線 29 點）。N1531 和 N2418 有近旁照片，兩處的目標路面仍待確認。目前確認對點為 0 筆。 [111 點查核表](public/field/453-survey/point-review.csv)
+- **定位重試**。首次精確定位逾時或無法取得位置時，會改用裝置的約略定位重試一次，並在成功後顯示誤差範圍。若定位權限被拒絕，介面會提示檢查系統及瀏覽器設定。
+
+逐點複核時，請以固定地標、道路側別和畫面實際拍到的路面為依據。入口階差與街旁動線分開記錄，坡角須現地量測。 [團隊交接說明](docs/field-review-2026-12-07.md) · [影像比對程式](docs/geometric-review.py) · [版本紀錄](https://github.com/hushushus360/ntu-wheelway-field-review/releases/tag/v2.5.2-field-review)
 
 ## 目前的 MVP
 
