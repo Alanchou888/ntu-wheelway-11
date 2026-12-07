@@ -167,8 +167,9 @@ function Records({tables, initialTable, initialRow}: {tables:Table[]; initialTab
   </section>
 }
 
-export default function StreetReviewDialog({focus: initialFocus,tasks,onClose,onField,onReport,reports,onViewReport}:{
+export default function StreetReviewDialog({focus: initialFocus,tasks,source,onClose,onField,onReport,reports,onViewReport}:{
   focus?:StreetReviewFocus; tasks?:boolean; onClose:()=>void; onField?:(id:string)=>void; onReport?:(coordinate:Coordinate,task?:ContributionTask)=>void
+  source?: { point?: Point }
   reports:CommunityReport[]; onViewReport?:(segmentId:string)=>void
 }) {
   const dialog=useRef<HTMLDialogElement>(null)
@@ -176,7 +177,7 @@ export default function StreetReviewDialog({focus: initialFocus,tasks,onClose,on
   const [data,setData]=useState<{index:Index;coverage:Coverage}>()
   const [error,setError]=useState(false)
   const [attempt,setAttempt]=useState(0)
-  const [tab,setTab]=useState<'map'|'tables'>('map')
+  const [tab,setTab]=useState<'map'|'tables'>(source?'tables':'map')
   const [focus,setFocus]=useState(initialFocus)
   const [kind,setKind]=useState<KindFilter>(tasks?'pending':initialFocus?'all':'issue')
   const [mode,setMode]=useState<0|1>(1)
@@ -184,7 +185,7 @@ export default function StreetReviewDialog({focus: initialFocus,tasks,onClose,on
   const [limit,setLimit]=useState(24)
   const [selected,setSelected]=useState<Point>()
   const [road,setRoad]=useState<{id:string;state:number}>()
-  const [selectedRow,setSelectedRow]=useState<Point>()
+  const [selectedRow,setSelectedRow]=useState<Point|undefined>(source?.point)
   useEffect(()=>{dialog.current?.showModal()},[])
   useEffect(()=>{
     const controller=new AbortController()
@@ -233,14 +234,14 @@ export default function StreetReviewDialog({focus: initialFocus,tasks,onClose,on
   const update = task && reports.find(report => report.message.startsWith(`點位 ${task.reference}｜`) &&
     (task.kind==='photo' ? !!report.photoUrl : report.measurements?.widthCm!=null))
   return <dialog ref={dialog} className="street-review" data-context={!!focus} aria-labelledby="street-review-title" onCancel={event=>{event.preventDefault();onClose()}}>
-    <header className="street-review-head"><div><h1 id="street-review-title">{tasks?'幫忙補校園路況':'臺大校園街景'}</h1>
-      <p>{tasks?'選一個你會經過的點，補上照片或量測。':'查看街景、拍攝日期與沿途紀錄。'}</p></div>
+    <header className="street-review-head"><div><h1 id="street-review-title">{source?'街景資料來源':tasks?'幫忙補校園路況':'臺大校園街景'}</h1>
+      {tasks && <p>選一個你會經過的點，補上照片或量測。</p>}</div>
       <button type="button" className="icon-button" aria-label="關閉校園街景" onClick={onClose}><X aria-hidden="true" size={22}/></button>
     </header>
-    <nav className="street-review-tabs" aria-label="街景資料檢視">
+    {!source && <nav className="street-review-tabs" aria-label="街景資料檢視">
       <button className="button secondary" aria-pressed={tab==='map'} onClick={()=>setTab('map')}>覆蓋地圖</button>
       <button className="button secondary" aria-pressed={tab==='tables'} onClick={()=>{setSelectedRow(undefined);setTab('tables')}}>來源工作表{data?`（${data.index.tables.length}）`:''}</button>
-    </nav>
+    </nav>}
     {error ? <p role="alert">街景資料無法載入。 <button className="button secondary" onClick={()=>setAttempt(n=>n+1)}>重新載入</button></p>
       : !data ? <p role="status">載入街景資料…</p>
       : tab==='tables' ? <Records tables={data.index.tables} initialTable={selectedRow?.table} initialRow={selectedRow?.row}/>

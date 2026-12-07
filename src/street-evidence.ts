@@ -23,6 +23,10 @@ export interface StreetReviewIndex {
   tables: { id: string; book: keyof typeof streetReviewBooks; title: string; rows: number }[]
 }
 
+export type StreetCoverage = { lines: [string, number, number, Coordinate[]][]; roads: Record<string, [string, string]>; stats: number[][] }
+export const streetCoverageLabels = ['缺近照支持', '僅一端有近照', '兩端有近照']
+export const streetCoverageColors = ['#667785', '#ab701b', '#0b7c6b']
+
 export function mapillaryKey(link: string) {
   try {
     const url=new URL(link)
@@ -77,6 +81,35 @@ export function routeStreetFrames(points: StreetReviewPoint[], coordinates: Coor
   const unique = [...new Map(ordered.map(frame => [frame.key, frame])).values()]
     .filter((frame, index, all) => !index || frame.alongM - all[index - 1].alongM >= 8)
   return unique.length > 1 ? unique : closest ? [closest] : []
+}
+
+export function streetMapPoints(points: StreetReviewPoint[], coordinates: Coordinate[]) {
+  if (coordinates.length === 0) return []
+  const seen = new Set<string>()
+  const withLinks = points.filter(point => ['camera', 'near', 'issue', 'local'].includes(point.kind) && point.links.length)
+  if (coordinates.length === 1) {
+    return withLinks.map(point => ({ point, distanceM: distance(point.coordinate, coordinates[0]) }))
+      .filter(item => item.distanceM <= 240).sort((a, b) => a.distanceM - b.distanceM)
+      .map(item => item.point).filter(point => {
+        const key = point.links.map(mapillaryKey).find(Boolean) ?? point.links[0]
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      }).slice(0, 10)
+  }
+  const frames = routeStreetFrames(points, coordinates).map(frame => frame.point)
+  const candidates = withLinks.filter(point => point.kind === 'issue' || point.kind === 'local' ||
+    (point.kind === 'camera' && !point.links.some(mapillaryKey)))
+    .map(point => ({ point, ...projectOntoLine(point.coordinate, coordinates) }))
+    .filter(item => item.offsetM <= 12).sort((a, b) => a.offsetM - b.offsetM)
+    .slice(0, 6).map(item => item.point)
+  return [...candidates, ...frames].filter(point => {
+    const key = point.links.map(mapillaryKey).find(Boolean) ?? point.links[0]
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  }).map(point => ({ point, ...projectOntoLine(point.coordinate, coordinates) }))
+    .sort((a, b) => a.segmentIndex - b.segmentIndex || a.fraction - b.fraction).map(item => item.point)
 }
 
 // Join the identifiers from the workbook. A nearby image alone is not a road match.

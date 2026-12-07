@@ -51,3 +51,25 @@
   .street-review-panel { max-height: none; overflow: visible; padding: 5px 2px; }
   .street-review-map-tools { gap: 4px 10px; }
 }
+.mvp .street-map-content { padding-bottom: 18px; }
+.street-map-panel { color: var(--ink); }
+.street-map-panel h1 { margin: 4px 0 12px; font-size: 22px; }
+.street-map-panel h2 { margin: 0; font-size: 17px; }
+.street-map-photo { display: grid; gap: 8px; padding: 12px; border: 1px solid #d6e1eb; border-radius: 12px; background: #f4f8fc; }
+.street-map-photo p { margin: 0; line-height: 1.55; }
+.street-map-date { color: #485e74; font-size: 13px; }
+.street-map-photo iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; background: #e6edf4; }
+.street-map-links { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; }
+.street-map-links a { color: #205db6; display: inline-flex; align-items: center; min-height: 44px; }
+.street-map-stepper { display: flex; align-items: center; justify-content: space-between; }
+.street-map-stepper button { min-width: 44px; min-height: 44px; }
+.street-map-points { display: grid; gap: 5px; list-style: none; margin: 10px 0; padding: 0; }
+.street-map-points button { display: flex; width: 100%; gap: 9px; align-items: center; padding: 7px 10px; min-height: 44px; border: 1px solid #d6e1eb; border-radius: 8px; background: #fff; text-align: left; }
+.street-map-points button[aria-pressed="true"] { background: #e5effd; border-color: #205db6; }
+.street-map-points small { display: block; color: #485e74; }
+.street-map-marker { display: grid; place-items: center; background: #fff; color: #1c4c80; border: 2px solid #205db6; border-radius: 50%; font-weight: 750; font-size: 14px; box-shadow: 0 1px 5px #14344944; }
+.street-map-marker.active { color: #fff; background: #205db6; border-color: #fff; }
+.street-map-marker:focus-visible { outline: 3px solid #152b44; outline-offset: 3px; }
+.street-coverage-key { list-style: none; padding: 0; margin: 4px 0; }
+.street-coverage-key li { display: flex; align-items: center; gap: 8px; }
+.street-coverage-key i { width: 22px; border-top-width: 3px; }

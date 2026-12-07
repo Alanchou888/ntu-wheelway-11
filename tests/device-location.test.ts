@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { accuracyLabel, DeviceLocationSession, isLiveLocation, LOCATION_FRESH_MS, parseDeviceFix, withinLocationCoverage } from '../src/device-location'
+import { accuracyLabel, DeviceLocationSession, isLiveLocation, LOCATION_FRESH_MS, locationRoutingArea, parseDeviceFix } from '../src/device-location'
+import { pilotRoutingBounds } from '../src/routing-network'
 
 let now:number
 let success:PositionCallback[]
@@ -91,11 +92,16 @@ describe('position quality and recovery',()=>{
     for(const value of [fix({latitude:91}),fix({longitude:181}),fix({accuracy:-1}),fix({longitude:NaN}),fix({},now-LOCATION_FRESH_MS-1),fix({},now+6000)])expect(()=>parseDeviceFix(value,now)).toThrow()
     expect(parseDeviceFix(fix({accuracy:0}),now).accuracyM).toBe(0)
   })
-  it('uses the fixed campus coverage without changing route endpoints',()=>{
-    const points:[number,number][]=[[121.535,25.016],[121.541,25.02]]
-    expect(withinLocationCoverage(parseDeviceFix(fix(),now),points)).toBe(true)
-    expect(withinLocationCoverage(parseDeviceFix(fix({longitude:121.56}),now),points)).toBe(false)
-    expect(withinLocationCoverage(parseDeviceFix(fix(),now),[])).toBe(false)
+  it('distinguishes campus positions, outside planning bounds, and overlapping GPS uncertainty',()=>{
+    const area = (longitude:number, latitude:number, accuracy=13) =>
+      locationRoutingArea(parseDeviceFix(fix({longitude,latitude,accuracy}),now),pilotRoutingBounds)
+    expect(area(121.5410552,25.0174983)).toBe('inside')
+    expect(area(121.5366969,25.01889)).toBe('inside')
+    expect(area(121.545662,25.019381)).toBe('inside')
+    expect(area(121.56,25.02)).toBe('outside')
+    expect(area(121.55009,25.02)).toBe('boundary')
+    expect(area(121.55009,25.02,5)).toBe('outside')
+    expect(area(121.55,25.02)).toBe('inside')
     expect(accuracyLabel(1500)).toBe('約 1.5 公里')
   })
 })

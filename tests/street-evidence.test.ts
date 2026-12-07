@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { inStreetReviewArea, roadEvidence, streetEvidenceDistance, streetEvidenceRadiusM } from '../src/street-evidence'
-import type { StreetReviewFocus } from '../src/street-evidence'
+import { inStreetReviewArea, roadEvidence, streetEvidenceDistance, streetEvidenceRadiusM, streetMapPoints } from '../src/street-evidence'
+import type { StreetReviewFocus, StreetReviewPoint } from '../src/street-evidence'
 
 describe('street evidence lookup', () => {
   it('finds observations around the entire selected leg', () => {
@@ -19,5 +19,18 @@ describe('street evidence lookup', () => {
     ]
     expect(roadEvidence(points, '7-1').map(point => point.id)).toEqual(['N0012', 'issue-1'])
     expect(roadEvidence(points, '81')).toEqual([])
+  })
+
+  it('orders street imagery by route direction and excludes distant points', () => {
+    const west = [121.537, 25.0184] as const
+    const east = [121.54, 25.0184] as const
+    const point = (id: string, longitude: number, latitude: number): StreetReviewPoint => ({
+      id, coordinate: [longitude, latitude], name: id, kind: 'issue',
+      links: [`https://www.mapillary.com/app/?pKey=${id}`], table: 'issues-2', row: 3,
+    })
+    const points = [point('20001', 121.5398, west[1]), point('20002', 121.5372, west[1]), point('20003', 121.538, 25.03)]
+    expect(streetMapPoints(points, [[...west], [...east]]).map(item => item.id)).toEqual(['20002', '20001'])
+    expect(streetMapPoints(points, [[...east], [...west]]).map(item => item.id)).toEqual(['20001', '20002'])
+    expect(streetMapPoints(points, [[...west]]).map(item => item.id)).toEqual(['20002'])
   })
 })

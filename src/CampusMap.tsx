@@ -10,7 +10,7 @@ import type { Campus, CatalogCategory, CatalogPlace, Coordinate, MapTheme, Mode,
 import { bottlenecks, lineMidpoint, routeCoordinates } from './routes'
 import { categories, reportState } from './community-model'
 import type { CommunityReport, CommunitySegment } from './community-model'
-import { isLiveLocation, withinLocationCoverage } from './device-location'
+import { isLiveLocation } from './device-location'
 import type { DeviceLocationSession } from './device-location'
 import { useDeviceLocation } from './useDeviceLocation'
 import LocationControls from './LocationControls'
@@ -23,6 +23,9 @@ import { drawPlannerMap } from './planner-map'
 import { routeConditionStyles } from './route-showcase'
 import { isCoordinate } from './routing-network'
 import type { PlannerMapOverlay } from './planner-map'
+import { streetCoverageColors, streetCoverageLabels, streetReviewDataRoot } from './street-evidence'
+import type { StreetCoverage, StreetReviewPoint } from './street-evidence'
+import { streetPointLabel } from './StreetMapPanel'
 
 interface Props {
   campus: Campus; routes: Route[]; selectedId: string; segmentId: string; mode: Mode; screen: Screen
@@ -43,6 +46,7 @@ interface Props {
   planner?: PlannerMapOverlay
   plannerPickError?: string
   onCancelPlannerPick?: () => void
+  street?: { points: StreetReviewPoint[]; selected?: StreetReviewPoint; onSelect: (point: StreetReviewPoint) => void; onCenter: (point: Coordinate) => void }
 }
 const latlng = (p: Coordinate): L.LatLngTuple => [p[1], p[0]]
 const placeGroupIncludes = (place: CatalogPlace, ids?: string[]) => !ids || ids.includes(place.id)
@@ -79,6 +83,8 @@ export default function CampusMap(props: Props) {
   const layerButton=useRef<HTMLButtonElement>(null)
   const layerPanel = useRef<HTMLDivElement>(null)
   const [layersOpen, setLayersOpen] = useState(false)
+  const [showStreetCoverage, setShowStreetCoverage] = useState(false)
+  const [streetCoverageError, setStreetCoverageError] = useState(false)
   useEffect(()=>{if(!layersOpen)return;const close=(event:KeyboardEvent)=>{if(event.key==='Escape'){setLayersOpen(false);layerButton.current?.focus()}};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close)},[layersOpen])
   useEffect(() => {
     if (props.mapObscured) setLayersOpen(false)
@@ -140,7 +146,15 @@ export default function CampusMap(props: Props) {
       else { tripZoomUntil.current = performance.now() + 700; map.flyTo(center, zoom, { duration: .65 }) }
       return
     }
-    if(resetZoom)map.setZoom(17,{animate:false})
+    if(resetZoom){
+      const position = latlng(current.fix.coordinate)
+      if (!padding.usable) map.setView(position, 17, { animate: false })
+      else {
+        const shift = L.point(padding.topLeft).subtract(L.point(padding.bottomRight)).divideBy(2)
+        map.setView(map.unproject(map.project(position, 17).subtract(shift), 17), 17, { animate: false })
+      }
+      return
+    }
     if (actions.current.trip && performance.now() < tripZoomUntil.current) return
     if(padding.usable)map.panInside(latlng(current.fix.coordinate),{paddingTopLeft:padding.topLeft,paddingBottomRight:padding.bottomRight,animate:false})
   }
@@ -211,6 +225,7 @@ export default function CampusMap(props: Props) {
     pane.style.zIndex = '210'
     pane.style.pointerEvents = 'none'
     map.createPane('campusBuildings', rotatedPanes).style.zIndex = '370'
+    map.createPane('streetCoverage', rotatedPanes).style.zIndex = '390'
     if (props.campus.context) {
       L.geoJSON(props.campus.context, {
         pane: 'campusContext', interactive: false,
@@ -238,6 +253,75 @@ export default function CampusMap(props: Props) {
     observer.observe(rootRef.current)
     return () => { observer.disconnect(); map.remove(); mapRef.current = null; routesRef.current = null; facilitiesRef.current = null; wmsRef.current = null; previewRef.current = null; ownMarkerRef.current=null;accuracyRef.current=null;ownFocusRef.current=0;placesRef.current=null;buildingClicksRef.current=null }
   }, [props.campus])
+
+  const streetActive = !!props.street
+  const panningToStreetPoint = useRef(false)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !streetActive) return
+    const reportCenter = () => {
+      if (panningToStreetPoint.current) return
+      const padding = visiblePadding()
+      const size = map.getSize()
+      const center = padding.usable ? map.containerPointToLatLng([
+        (size.x + padding.topLeft[0] - padding.bottomRight[0]) / 2,
+        (size.y + padding.topLeft[1] - padding.bottomRight[1]) / 2,
+      ]) : map.getCenter()
+      actions.current.street?.onCenter([center.lng, center.lat])
+    }
+    reportCenter()
+    map.on('moveend', reportCenter)
+    return () => { map.off('moveend', reportCenter) }
+  }, [streetActive, props.campus])
+
+  const streetPoints = props.street?.points
+  const selectedStreetPoint = props.street?.selected
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !streetPoints) return
+    const layer = L.layerGroup().addTo(map)
+    for (const [index, point] of streetPoints.entries()) {
+      const active = selectedStreetPoint?.id === point.id
+      const marker = L.marker(latlng(point.coordinate), {
+        icon: L.divIcon({ className: `street-map-marker${active ? ' active' : ''}`, html: String(index + 1), iconSize: [34, 34] }),
+        title: `街景 ${index + 1}，${streetPointLabel(point)}`,
+        zIndexOffset: active ? 1500 : 1000,
+      }).on('click', () => actions.current.street?.onSelect(point)).addTo(layer)
+      marker.getElement()?.setAttribute('aria-label', `街景 ${index + 1}，${streetPointLabel(point)}`)
+    }
+    return () => { layer.remove() }
+  }, [streetPoints, selectedStreetPoint, props.campus])
+
+  useEffect(() => {
+    if (!selectedStreetPoint || props.mapObscured) return
+    const padding = visiblePadding()
+    if (!padding.usable) return
+    panningToStreetPoint.current = true
+    mapRef.current?.panInside(latlng(selectedStreetPoint.coordinate), {
+      paddingTopLeft: padding.topLeft, paddingBottomRight: padding.bottomRight, animate: false,
+    })
+    panningToStreetPoint.current = false
+  }, [selectedStreetPoint, props.layoutKey, props.mapObscured])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !showStreetCoverage) return
+    const layer = L.layerGroup().addTo(map)
+    const controller = new AbortController()
+    setStreetCoverageError(false)
+    fetch(`${streetReviewDataRoot}/coverage.json`, { signal: controller.signal }).then(response => {
+      if (!response.ok) throw new Error('Street coverage unavailable')
+      return response.json() as Promise<StreetCoverage>
+    }).then(coverage => {
+      if (controller.signal.aborted) return
+      for (const state of [0, 1, 2]) {
+        const lines = coverage.lines.filter(([, , after]) => after === state).map(([, , , points]) => points.map(latlng))
+        L.polyline(lines, { pane: 'streetCoverage', color: streetCoverageColors[state], weight: 4,
+          dashArray: state === 0 ? '3 5' : state === 1 ? '9 4' : undefined, interactive: false }).addTo(layer)
+      }
+    }).catch(() => { if (!controller.signal.aborted) setStreetCoverageError(true) })
+    return () => { controller.abort(); layer.remove() }
+  }, [showStreetCoverage, props.campus])
 
   useEffect(() => {
     const map = mapRef.current, wms = wmsRef.current
@@ -571,7 +655,7 @@ export default function CampusMap(props: Props) {
     const timer = window.setTimeout(() => {
       if (actions.current.trip) return
       fittedView.current = fitKey
-      device.session.setFollowing(false)
+      if (locationActions.current.state.following) return
       fitRoutes()
     }, 220)
     return () => clearTimeout(timer)
@@ -722,7 +806,7 @@ export default function CampusMap(props: Props) {
       </div>}
       <button ref={layerButton} className={`map-tool map-theme-tool ${layersOpen ? 'active' : ''}`} onClick={() => setLayersOpen(!layersOpen)} aria-label="地圖圖例與圖層" aria-expanded={layersOpen} title="圖例與圖層"><Layers3 size={20} aria-hidden="true" /><span>{showWalkedPoints ? '圖例' : (mapThemes.find(t=>t.id===theme)?.label ?? '圖層')}</span></button>
       <button className="map-tool" onClick={()=>{device.session.setFollowing(false);if(props.discoveryActive)props.onReturnRoutes?.();fitRoutes()}} aria-label={props.routes.length||props.planner?'回到完整路線':'回到校園總覽'} title={props.routes.length||props.planner?'回到完整路線':'回到校園總覽'}><Scan size={20} aria-hidden="true" /></button>
-      {props.screen!=='editor'&&<LocationControls state={device.state} session={device.session} inCoverage={!device.state.fix||withinLocationCoverage(device.state.fix,props.campus.paths.flatMap(path=>path.coordinates))} onActivity={()=>actions.current.onLocationActivity?.()}/>}
+      {props.screen!=='editor'&&<LocationControls state={device.state} session={device.session} onActivity={()=>actions.current.onLocationActivity?.()}/>}
       <div className="mobile-map-zoom" role="group" aria-label="縮放地圖">
         <button className="map-tool" onClick={() => mapRef.current?.zoomIn()} disabled={zoom >= 20} aria-label="放大地圖"><Plus size={19} aria-hidden="true" /></button>
         <button className="map-tool" onClick={() => mapRef.current?.zoomOut()} disabled={zoom <= 15} aria-label="縮小地圖"><Minus size={19} aria-hidden="true" /></button>
@@ -749,6 +833,10 @@ export default function CampusMap(props: Props) {
       </div>}
       {props.onThemeChange&&<><ThemeChooser theme={theme} showSlope={props.routes.some(route => route.segments.some(segment => segment.maxSlopePercent !== null))} onChange={next=>{props.onThemeChange?.(next);setLayersOpen(false);layerButton.current?.focus()}} /><ThemeLegend theme={theme} simulatedSlopes={simulatedSlopes}/></>}
       <label><input type="checkbox" checked={showCampus} onChange={e => setShowCampus(e.target.checked)} /><span>臺大校園建物與道路</span></label>
+      <label><input type="checkbox" checked={showStreetCoverage} onChange={e => setShowStreetCoverage(e.target.checked)} /><span>街景覆蓋</span></label>
+      {showStreetCoverage && (streetCoverageError ? <p role="status">街景覆蓋暫時無法載入。</p> :
+        <ul className="street-coverage-key">{streetCoverageLabels.map((label, index) =>
+          <li key={label}><i style={{ borderColor: streetCoverageColors[index], borderTopStyle: index === 0 ? 'dotted' : index === 1 ? 'dashed' : 'solid' }} />{label}</li>)}</ul>)}
       <label><input type="checkbox" checked={showFacilities} disabled={theme!=='routes'} onChange={e => setShowRamps(e.target.checked)} /><span>公開斜坡道 <small>{props.campus.facilities.length} 個</small></span></label>
       <label><input type="checkbox" checked={theme==='conditions'||theme==='routes'&&showCommunity} disabled={theme!=='routes'} onChange={e=>setShowCommunity(e.target.checked)}/><span>社群路況 <small>{props.communityReports?.length??0} 則</small></span></label>
       <p>公開點位尚未實地查核。</p>

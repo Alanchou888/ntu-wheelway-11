@@ -1,0 +1,50 @@
+import { ArrowLeft, Camera, ChevronLeft, ChevronRight } from 'lucide-react'
+import { mapillaryKey } from './street-evidence'
+import type { StreetReviewPoint } from './street-evidence'
+
+export function streetPointLabel(point: StreetReviewPoint) {
+  return point.kind === 'camera' ? (point.platform === 'Google' ? 'Google 街景' : 'Mapillary 街景') : point.name
+}
+
+export default function StreetMapPanel({ title, points, selected, loading, failed, onChoose, onClose, onSources }: {
+  title: string
+  points: StreetReviewPoint[]
+  selected?: StreetReviewPoint
+  loading: boolean
+  failed: boolean
+  onChoose: (point: StreetReviewPoint) => void
+  onClose: () => void
+  onSources: (point?: StreetReviewPoint) => void
+}) {
+  const index = points.findIndex(point => point.id === selected?.id)
+  const key = selected?.links.map(mapillaryKey).find(Boolean)
+  return <section className="street-map-panel" aria-labelledby="street-map-heading">
+    <button className="back-link" onClick={onClose}><ArrowLeft size={17} aria-hidden="true" />結束街景瀏覽</button>
+    <h1 id="street-map-heading" tabIndex={-1}>{title}</h1>
+    {selected && <article className="street-map-photo" aria-label="選取的街景">
+      <h2 id="street-map-photo-heading" tabIndex={-1}>{streetPointLabel(selected)}</h2>
+      {selected.date && <p className="street-map-date">拍攝於 {selected.date}</p>}
+      {key && <iframe key={key} src={`https://www.mapillary.com/embed?image_key=${key}&style=photo`}
+        title="Mapillary 街景照片" referrerPolicy="strict-origin" />}
+      {selected.note && <p>{selected.note}</p>}
+      <div className="street-map-links">
+        {selected.links.map((url, i) => <a key={url} href={url} target="_blank" rel="noreferrer">
+          {mapillaryKey(url) ? '開啟 Mapillary' : /google|goo\.gl/.test(url) ? '開啟 Google 街景' : `查看影像來源 ${i + 1}`}
+        </a>)}
+        <button className="button plain" onClick={() => onSources(selected)} aria-haspopup="dialog">對照原表</button>
+      </div>
+      {index >= 0 && <div className="street-map-stepper">
+        <button type="button" className="icon-button" aria-label="上一個街景點" disabled={index === 0} onClick={() => onChoose(points[index - 1])}><ChevronLeft aria-hidden="true" size={20} /></button>
+        <span aria-live="polite">{index + 1} / {points.length}</span>
+        <button type="button" className="icon-button" aria-label="下一個街景點" disabled={index + 1 === points.length} onClick={() => onChoose(points[index + 1])}><ChevronRight aria-hidden="true" size={20} /></button>
+      </div>}
+    </article>}
+    {loading ? <p role="status">載入街景…</p> : failed ? <p role="status">街景清單暫時無法載入。</p>
+      : points.length ? <ol className="street-map-points" aria-label="可查看的街景">
+        {points.map((point, i) => <li key={point.id}><button type="button" onClick={() => onChoose(point)} aria-pressed={point.id === selected?.id}>
+          <Camera size={17} aria-hidden="true" /><span>{i + 1}. {streetPointLabel(point)}{point.date && <small>{point.date}</small>}</span>
+        </button></li>)}
+      </ol> : <p role="status">這個範圍沒有街景點位。</p>}
+    <button className="button plain" onClick={() => onSources()} aria-haspopup="dialog">街景資料來源</button>
+  </section>
+}

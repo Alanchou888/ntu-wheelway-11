@@ -119,6 +119,15 @@ describe('place information disclosure',()=>{
     expect(html).toContain('暫無資料');expect(html).toContain('路線起終點另有標記');expect(html).toContain('資料說明')
     expect(html).not.toContain('地點照片')
   })
+  it('keeps public facility location, hours and accessibility fields',()=>{
+    const place = catalog.places.find(p=>p.note==='公開設施點位，尚未由團隊實地查核。')!
+    const html=renderToStaticMarkup(<PlaceCard place={place} catalog={catalog} entrances={[]} mode="demo" onClose={()=>{}} onEndpoint={()=>{}} onChoose={()=>{}} shareUrl="https://example.test/"/>)
+    expect(html).toContain('<dt>位置</dt><dd>公開設施點位</dd>')
+    expect(html).not.toContain('公開設施點位，尚未由團隊實地查核。')
+    expect(html).toContain('開放時間')
+    expect(html).toContain('輪椅資訊')
+    expect(place.verifiedAt).toBeNull()
+  })
   it('omits route actions on unconnected points',()=>{
     const html=renderToStaticMarkup(<PlaceCard place={catalog.places.find(p=>!p.routePlaceId)!} catalog={catalog} entrances={[]} mode="demo" onClose={()=>{}} onEndpoint={()=>{}} onChoose={()=>{}} shareUrl="https://example.test/"/>)
     expect(html).not.toContain('前往這裡');expect(html).not.toContain('從這裡出發');expect(html).toContain('分享')

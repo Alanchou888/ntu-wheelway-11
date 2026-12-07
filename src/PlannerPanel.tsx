@@ -165,7 +165,7 @@ function LegDetails({ leg, travelRole, street, onReport, onReportLeg, onStreetRe
         <small>{report.counts.exists ? '有人確認仍存在' : '待他人確認'}</small>
       </button></li>)}</ul>}
     {!way.separateLevel && <div className="place-evidence-actions">
-      {leg.coordinates.some(inStreetReviewArea) && <button type="button" className="button secondary" onClick={() => onStreetReview(leg)} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />查看沿途街景</button>}
+      {leg.coordinates.some(inStreetReviewArea) && <button type="button" className="button secondary" onClick={() => onStreetReview(leg)}><Camera size={16} aria-hidden="true" />查看沿途街景</button>}
       <button type="button" className="button secondary" onClick={() => onReportLeg(leg)}>回報這一段</button>
     </div>}
     <a href={`https://www.openstreetmap.org/way/${way.osmId}`} target="_blank" rel="noreferrer">查看這段的 OpenStreetMap 資料</a>
@@ -311,7 +311,7 @@ export default function PlannerPanel(props: Props) {
         {hasCampusStreetReview && <RouteEvidencePhotos key={`photos-${selected.id}`} coordinates={selected.coordinates} places={props.places}
           onField={props.onField} index={streetIndex} failed={streetFailed} />}
         {hasCampusStreetReview && <div className="place-evidence-actions">
-          <button type="button" className="button secondary" onClick={()=>props.onRouteEvidence(selected)} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />查看街景點位</button>
+          <button type="button" className="button secondary" onClick={()=>props.onRouteEvidence(selected)}><Camera size={16} aria-hidden="true" />查看街景點位</button>
         </div>}
         {selected.fieldPointIds.length > 0 && <details className="planner-details">
           <summary><span><Camera size={16} aria-hidden="true" />沿途實勘點與照片（{selected.fieldPointIds.length}）</span><ChevronDown size={15} aria-hidden="true" /></summary>

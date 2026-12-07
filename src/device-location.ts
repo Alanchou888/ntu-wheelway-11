@@ -1,4 +1,6 @@
 import type { Coordinate } from './types'
+import type { RoutingBounds } from './routing-network'
+import { distance } from './routes'
 
 export const LOCATION_FRESH_MS = 30_000
 export interface DeviceFix { coordinate: Coordinate; accuracyM: number; timestamp: number; heading?: number }
@@ -105,12 +107,11 @@ export class DeviceLocationSession {
   release = () => { this.cancel(); this.update({ status: 'off', fix: null, following: false, message: '' }) }
 }
 
-/** Coverage describes this product's fixed campus reference area only. */
-export function withinLocationCoverage(fix: DeviceFix, points: Coordinate[]) {
-  if (!points.length) return false
-  const latitude = points.reduce((sum,p) => sum+p[1],0)/points.length
-  const lngPadding=250/(111_320*Math.max(.1,Math.cos(latitude*Math.PI/180)))
-  const latPadding=250/110_540
-  return fix.coordinate[0] >= Math.min(...points.map(p=>p[0]))-lngPadding && fix.coordinate[0] <= Math.max(...points.map(p=>p[0]))+lngPadding
-    && fix.coordinate[1] >= Math.min(...points.map(p=>p[1]))-latPadding && fix.coordinate[1] <= Math.max(...points.map(p=>p[1]))+latPadding
+/** Planning bounds are separate from GPS availability and road connectivity. */
+export function locationRoutingArea(fix: DeviceFix, [west, south, east, north]: RoutingBounds) {
+  const [longitude, latitude] = fix.coordinate
+  const nearest: Coordinate = [Math.max(west, Math.min(east, longitude)), Math.max(south, Math.min(north, latitude))]
+  const offsetM = distance(fix.coordinate, nearest)
+  if (offsetM === 0) return 'inside'
+  return offsetM <= fix.accuracyM ? 'boundary' : 'outside'
 }

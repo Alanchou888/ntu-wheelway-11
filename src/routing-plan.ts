@@ -16,6 +16,14 @@ const maxSharedRatio = 0.84
 const roughSurfaces = new Set(['unpaved', 'gravel', 'fine_gravel', 'cobblestone', 'sett', 'dirt', 'earth', 'ground', 'grass', 'sand', 'mud', 'woodchips', 'grass_paver'])
 const roughSmoothness = new Set(['intermediate', 'bad', 'very_bad', 'horrible', 'very_horrible', 'impassable'])
 
+// 現場回報確認館舍間與兩側的通道不可通行。舟山路和保健中心旁的外側道路仍可供路網計算。
+const closedCampusWays = new Set([
+  255814418,  // 航空測量館西側通道
+  1491233033, // 航空測量館與林產館之間
+  1491233034, // 林產館北側通道
+  1491233035, // 林產館東側通道
+])
+
 export interface RoutingWeights {
   grade: number; ramp: number; rough: number; narrow: number
   reported: number; limited: number; unknown: number; sharedRoad: number
@@ -84,6 +92,7 @@ function roadEdges(network: RoutingNetwork, context: PlanningContext) {
   const active = (context.reports ?? []).filter(report => reportState(report, context.now).kind === 'active')
   const edges: Edge[] = []
   for (const way of network.ways) {
+    if (closedCampusWays.has(way.osmId)) continue
     for (let index = 1; index < way.nodes.length; index++) {
       const from = way.nodes[index - 1], to = way.nodes[index]
       const line: [Coordinate, Coordinate] = [network.nodes[from], network.nodes[to]]

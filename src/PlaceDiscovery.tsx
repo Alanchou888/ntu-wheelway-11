@@ -162,7 +162,7 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
   const share=async()=>{try{await navigator.clipboard.writeText(shareUrl);setCopy('已複製地點連結');setFallback(false)}catch{setCopy('請複製下方地點連結');setFallback(true)}}
   const shareStatus=<>{copy&&<p className="place-copy-status" role="status">{copy}</p>}{fallback&&<input className="copy-fallback" aria-label="地點連結" readOnly value={shareUrl} onFocus={event=>event.target.select()}/>}</>
   const placeActions=(onStreetReview||onNearbyReport)&&<div className="place-evidence-actions">
-    {onStreetReview&&<button type="button" className="button secondary" onClick={onStreetReview} aria-haspopup="dialog"><Camera size={16} aria-hidden="true"/>查看附近街景</button>}
+    {onStreetReview&&<button type="button" className="button secondary" onClick={onStreetReview}><Camera size={16} aria-hidden="true"/>查看附近街景</button>}
     {onNearbyReport&&<button type="button" className="button secondary" onClick={onNearbyReport} aria-haspopup="dialog"><MessageSquare size={16} aria-hidden="true"/>{place.category === 'building' ? '補入口資訊' : '回報附近路況'}</button>}
   </div>
   if(field) return <article className="place-card field-card">
@@ -237,7 +237,7 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
     </a></div>}
     {place.routePlaceId&&<p className="place-route-scope connected">地圖上的館名標示建物中心，路線起終點另有標記。</p>}
     <dl className="place-facts">
-      {place.note&&!place.routePlaceId&&<div><dt>位置</dt><dd>{place.note}</dd></div>}
+      {place.note&&!place.routePlaceId&&<div><dt>位置</dt><dd>{place.note.replace('公開設施點位，尚未由團隊實地查核。', '公開設施點位')}</dd></div>}
       {place.address&&<div><dt>地址</dt><dd>{place.address}</dd></div>}
       <div><dt>開放時間</dt><dd>{place.openingHours??'暫無資料'}</dd></div>
       <div><dt>輪椅資訊</dt><dd>{place.sourceId==='taipei-toilets'||place.sourceId==='taipei-metro'?'來源列有無障礙設施，尚未實地查核。':wheelchair}</dd></div>

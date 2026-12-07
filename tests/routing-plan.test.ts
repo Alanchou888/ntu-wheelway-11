@@ -257,6 +257,23 @@ describe('outdoor routing', () => {
     }
     expect(planRoutes(data, [121.539607, 25.016868], [121.53831, 25.017867], 'comfort').status).toBe('ok')
   })
+
+  it('routes between Zhoushan Road guard booth and the library plaza around the closed building passage', () => {
+    const data = parseRoutingNetwork(JSON.parse(readFileSync('public/data/routing-network.json', 'utf8')))
+    const [out] = buildWalkedRoutes()
+    const guard: Coordinate = [121.5375935, 25.0155599]
+    const plaza = out.originEntrance.coordinate
+    const closed = [255814418, 1491233033, 1491233034, 1491233035]
+    for (const [start, end] of [[guard, plaza], [plaza, guard]]) {
+      for (const preference of ['short', 'gentle', 'comfort'] as const) {
+        const result = planRoutes(data, start, end, preference)
+        if (result.status !== 'ok') throw new Error(result.status)
+        for (const candidate of result.routes) {
+          expect(candidate.legs.every(leg => !closed.includes(leg.way.osmId))).toBe(true)
+        }
+      }
+    }
+  })
 })
 
 describe('routing snapshot and links', () => {
