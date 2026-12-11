@@ -105,10 +105,10 @@ function SourceDialog({ campus, onClose }: { campus: Campus; onClose: () => void
   }, [])
   return <dialog ref={ref} className="sources-dialog" aria-labelledby="sources-title" onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) onClose() }}>
     <div className="dialog-header"><h2 id="sources-title">資料說明</h2><button className="icon-button" onClick={onClose} aria-label="關閉資料說明"><X size={22} /></button></div>
-    <p className="dialog-intro">路線由第 11 組依試走地標與照片重繪。底圖和附近設施來自以下圖資。</p>
+    <p className="dialog-intro">這裡列出路線、地圖與附近設施的資料來源。</p>
     <div className="source-list">{campus.sources.map(source => <article key={source.id} className="source-card">
-      <strong>{source.label}</strong><p>取得於 {formatDate(source.retrievedAt)}</p>
-      <a href={source.url} target="_blank" rel="noreferrer">原始來源 <ArrowRight size={14} aria-hidden="true" /></a>
+      <strong>{source.label}</strong><p>資料日期 {formatDate(source.retrievedAt)}</p>
+      <a href={source.url} target="_blank" rel="noreferrer">查看來源 <ArrowRight size={14} aria-hidden="true" /></a>
     </article>)}</div>
     <button className="button secondary wide" onClick={onClose}>返回說明</button>
   </dialog>
@@ -144,7 +144,7 @@ function SegmentInfo({ segment, onSelectField, onStreetReview }: {
     <h2 id="field-section-heading" tabIndex={-1}>目前路段</h2>
     <h3 className="field-segment-name">{segment.name}</h3>
     {segment.nextLandmark && <p className="segment-landmark">下一個地標 <strong>{segment.nextLandmark}</strong></p>}
-    {segment.approximate && <p className="segment-indoor">組員由東側進入博雅一樓，再從西側出來。館內轉折尚未測繪。</p>}
+    {segment.approximate && <p className="segment-indoor">組員從博雅東側進入一樓，再從西側離開。圖上標示館內的大致走向。</p>}
     {fields.some(point => boyaFloorPointIds.has(point.id)) && <BoyaFloorPlan key={segment.id} />}
     {fields.length ? <FieldLinks points={fields} prefix="segment" onSelect={onSelectField} />
       : <p className="segment-no-points">這一段尚無實勘點。</p>}
@@ -637,8 +637,8 @@ export default function App() {
   const placeEntrances = selectedPlace?.routePlaceId ? [...new Map(routes.flatMap(route => [route.originEntrance, route.destinationEntrance]).filter(entrance => entrance.placeId === selectedPlace.routePlaceId).map(entrance => [entrance.id, entrance])).values()] : []
   const placesTitle = placeQuery.trim() ? '搜尋結果' : placeGroup?.title ??
     (state.category === 'building' ? '校園建物' : state.category ? categoryLabels[state.category] : '臺北市地點')
-  const planReportNote = community.truncated ? '社群回報只載入部分，沿途可能還有其他路況。'
-    : !conditionDataReady(community.fetchedAt, community.error, community.now) ? '目前未能取得完整的近期社群路況。' : ''
+  const planReportNote = community.truncated ? '目前只顯示部分使用者回報。'
+    : !conditionDataReady(community.fetchedAt, community.error, community.now) ? '近期路況回報暫時無法完整顯示。' : ''
   const exampleIds = catalog?.places.filter(campusExample).map(place => place.id) ?? []
   const renderHome = (headingId: string) => <CampusHome headingId={headingId} onPlan={startPlanning}
     onBrowse={() => chooseCategory('building')} onTasks={() => openStreetReview(undefined, true)}
@@ -679,7 +679,7 @@ export default function App() {
       : <main className={`workspace route-workspace ${catalog && !planning && !streetMap ? 'has-discovery' : ''}`} data-discovering={discovering || !!streetMap} data-has-place={!!selectedPlace} data-sheet={sheetSize} data-screen={state.screen} data-planner-picking={!!plannerPicking || communityPicking}>
       <MapSheet label={streetMap ? '街景' : discovering ? '地點資訊' : planning ? '路線規劃' : state.screen === 'compare' ? '臺大校園找路' : '路線資訊'} size={sheetSize} onSize={setSheetSize}
         showControls={!!streetMap || !plannerPicking && !communityPicking && (state.screen !== 'compare' || discovering || sheetSize !== 'map')} mobile={mobile} panelRef={panelRef}
-        collapsed={streetMap ? <div className="sheet-route-summary"><button onClick={() => setSheetSize('half')}>查看街景點位</button></div> : collapsed}>
+        collapsed={streetMap ? <div className="sheet-route-summary"><button onClick={() => setSheetSize('half')}>查看街景</button></div> : collapsed}>
         {streetMap && <div className="panel-main street-map-content"><StreetMapPanel
           title={streetFocus?.name ?? '附近街景'} points={streetPoints} selected={streetMap.point}
           loading={!streetIndex.index && !streetIndex.failed} failed={streetIndex.failed}
@@ -721,7 +721,7 @@ export default function App() {
               }}
               onBack={showDirections} onCopy={copyLink} onSave={savePlanned} onReport={openCommunity} onReportLeg={openPlannedReport} onRetry={routing.retry}
               onStreetReview={leg => openStreetReview({ name: leg.name, coordinates: leg.coordinates })}
-              onRouteEvidence={route => openStreetReview({ name: '整條路線的沿途街景', coordinates: route.coordinates })}
+              onRouteEvidence={route => openStreetReview({ name: '沿途街景', coordinates: route.coordinates })}
               onDraft={() => { tour.pause(); setDraftCoordinate(undefined); setDraftRoute(planned) }}
               locationSession={locationSession} onTripChange={(active, progress) => {
                 if (active && !trip && mobile) setSheetSize('half')

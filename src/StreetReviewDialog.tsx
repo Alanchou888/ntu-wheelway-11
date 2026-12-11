@@ -4,7 +4,7 @@ import { Camera, ExternalLink, MessageSquare, X } from 'lucide-react'
 import { fieldObservation } from './field-observations'
 import { inRoutingBounds, pilotRoutingBounds } from './routing-network'
 import { FieldSlopeReading } from './SlopeReference'
-import { mapillaryKey, roadEvidence, streetEvidenceDistance, streetEvidenceRadiusM, streetReviewBounds, streetReviewBooks as books, streetReviewDataRoot as dataRoot } from './street-evidence'
+import { mapillaryKey, roadEvidence, streetEvidenceDistance, streetEvidenceRadiusM, streetReviewBounds, streetCoverageColors, streetCoverageLabels, streetReviewBooks as books, streetReviewDataRoot as dataRoot } from './street-evidence'
 import type { StreetReviewFocus, StreetReviewIndex as Index, StreetReviewPoint as Point } from './street-evidence'
 import type { Coordinate } from './types'
 import type { ContributionTask } from './Community'
@@ -12,20 +12,18 @@ import type { CommunityReport } from './community-model'
 import PhotoGallery from './PhotoGallery'
 
 const kinds = {
-  issue: ['街景可見問題', '#a0452b'], local: ['局部障礙與旁通', '#8a3d66'], pending: ['優先補照', '#805312'],
-  near: ['有近照，待量測', '#185985'], camera: ['照片取景位置', '#5e4e8e'],
-  measured: ['現地紀錄', '#17685e'],
+  issue: ['街景可見問題', '#a0452b'], local: ['局部障礙與繞行', '#8a3d66'], pending: ['優先補照', '#805312'],
+  near: ['有近照，待量測', '#185985'], camera: ['拍攝位置', '#5e4e8e'],
+  measured: ['現場紀錄', '#17685e'],
 } as const
-const coverageLabels = ['缺近照支持', '僅一端有近照', '兩端有近照']
-const coverageColors = ['#667785', '#ab701b', '#0b7c6b']
 function StreetImage({ links }: { links: string[] }) {
   const [opened,setOpened]=useState(false)
   const imageKey=links.map(mapillaryKey).find(Boolean)
   if (!imageKey) return null
   return <div className="street-review-image">
-    {!opened ? <button type="button" className="button secondary" onClick={()=>setOpened(true)}><Camera size={16} aria-hidden="true" />站內預覽 Mapillary</button>
-      : <><iframe src={`https://www.mapillary.com/embed?image_key=${imageKey}&style=photo`} title="Mapillary 街景原始影像" loading="lazy" referrerPolicy="strict-origin" />
-        <p>由 Mapillary 提供影像。若預覽無法顯示，可用下方連結開啟原圖。</p></>}
+    {!opened ? <button type="button" className="button secondary" onClick={()=>setOpened(true)}><Camera size={16} aria-hidden="true" />預覽 Mapillary 街景</button>
+      : <><iframe src={`https://www.mapillary.com/embed?image_key=${imageKey}&style=photo`} title="Mapillary 街景" loading="lazy" referrerPolicy="strict-origin" />
+        <p>若預覽無法顯示，可點下方連結看原圖。</p></>}
   </div>
 }
 type Kind = keyof typeof kinds
@@ -97,7 +95,7 @@ function ReviewMap({ coverage, mode, points, selected, focus, onSelect, onRoad }
       else paths.set(key,{road,state,lines:[line]})
     }
     for (const {road,state,lines} of paths.values()) {
-      L.polyline(lines,{className:'street-coverage-line',color:coverageColors[state],weight:3,opacity:.75,
+      L.polyline(lines,{className:'street-coverage-line',color:streetCoverageColors[state],weight:3,opacity:.75,
         dashArray:state===0?'4 5':state===1?'9 4':undefined}).on('click',()=>select.current.onRoad(road,state)).addTo(layer)
     }
     markers.current?.eachLayer(marker=>{if(marker instanceof L.CircleMarker) marker.bringToFront()})
@@ -120,7 +118,7 @@ function ReviewMap({ coverage, mode, points, selected, focus, onSelect, onRoad }
     if (!map.getBounds().pad(-.08).contains(point)) map.panTo(point,{animate:false})
     return ()=>{halo.remove()}
   },[selected])
-  return <div className="street-review-map" ref={target} role="region" aria-label="臺大室外道路街景覆蓋地圖" />
+  return <div className="street-review-map" ref={target} role="region" aria-label="臺大戶外街景地圖" />
 }
 
 function Records({tables, initialTable, initialRow}: {tables:Table[]; initialTable?:string; initialRow?:number}) {
@@ -134,7 +132,7 @@ function Records({tables, initialTable, initialRow}: {tables:Table[]; initialTab
     const controller=new AbortController()
     setRows([]);setLimit(24);setStatus('讀取工作表…')
     read<Row[]>(table,controller.signal).then(data=>{if(!controller.signal.aborted){setRows(data);setStatus('')}})
-      .catch(()=>{if(!controller.signal.aborted)setStatus('工作表無法載入，請稍後重開。')})
+      .catch(()=>{if(!controller.signal.aborted)setStatus('來源資料無法載入，請稍後再試。')})
     return ()=>controller.abort()
   },[table])
   const matches=useMemo(()=>{
@@ -143,7 +141,7 @@ function Records({tables, initialTable, initialRow}: {tables:Table[]; initialTab
       !word || String(number)===word || Object.values(cells).some(cell=>(Array.isArray(cell)?cell[0]:cell).toLocaleLowerCase().includes(word)))
   },[rows,query,focusRow])
   const columns=useMemo(()=>[...new Set(rows.flatMap(([,cells])=>Object.keys(cells)))].sort((a,b)=>a.length-b.length||a.localeCompare(b)),[rows])
-  return <section className="street-review-tables" aria-label="來源工作表">
+  return <section className="street-review-tables" aria-label="來源資料">
     <div className="street-review-inputs">
       <label>工作表<select aria-label="工作表" value={table} onChange={event=>{setTable(event.target.value);setFocusRow(undefined);setQuery('')}}>
         {Object.entries(books).map(([id,label])=>{
@@ -238,36 +236,36 @@ export default function StreetReviewDialog({focus: initialFocus,tasks,source,onC
       {tasks && <p>選一個你會經過的點，補上照片或量測。</p>}</div>
       <button type="button" className="icon-button" aria-label="關閉校園街景" onClick={onClose}><X aria-hidden="true" size={22}/></button>
     </header>
-    {!source && <nav className="street-review-tabs" aria-label="街景資料檢視">
-      <button className="button secondary" aria-pressed={tab==='map'} onClick={()=>setTab('map')}>覆蓋地圖</button>
-      <button className="button secondary" aria-pressed={tab==='tables'} onClick={()=>{setSelectedRow(undefined);setTab('tables')}}>來源工作表{data?`（${data.index.tables.length}）`:''}</button>
+    {!source && <nav className="street-review-tabs" aria-label="街景與來源">
+      <button className="button secondary" aria-pressed={tab==='map'} onClick={()=>setTab('map')}>街景地圖</button>
+      <button className="button secondary" aria-pressed={tab==='tables'} onClick={()=>{setSelectedRow(undefined);setTab('tables')}}>來源資料{data?`（${data.index.tables.length}）`:''}</button>
     </nav>}
     {error ? <p role="alert">街景資料無法載入。 <button className="button secondary" onClick={()=>setAttempt(n=>n+1)}>重新載入</button></p>
       : !data ? <p role="status">載入街景資料…</p>
       : tab==='tables' ? <Records tables={data.index.tables} initialTable={selectedRow?.table} initialRow={selectedRow?.row}/>
       : <div className="street-review-layout">
-        <section className="street-review-map-section" aria-label="道路近照覆蓋">
-          {!focus&&<div className="street-review-map-tools"><label>覆蓋版本 <select value={mode} onChange={event=>{
+        <section className="street-review-map-section" aria-label="道路街景分布">
+          {!focus&&<div className="street-review-map-tools"><label>街景整理進度 <select value={mode} onChange={event=>{
             setMode(event.target.value==='0'?0:1)
             if(road){setRoad(undefined);setSelected(undefined);setKind('issue')}
           }}><option value="1">補照後</option><option value="0">補照前</option></select></label>
-            <strong>約 {pct}% 的樣本道路長度兩端有近照</strong></div>}
+            <strong>約 {pct}% 的道路長度在兩端附近都有街景</strong></div>}
           <ReviewMap coverage={data.coverage} mode={mode} points={points} selected={selected} focus={focus} onSelect={choose}
             onRoad={(id,state)=>{setRoad({id,state});setSelected(undefined);setQuery('');setKind('all');setLimit(24)}} />
-          <ul className="street-review-legend" aria-label="覆蓋圖例">{coverageLabels.map((label,i)=><li key={label}>
-            <span style={{borderTopColor:coverageColors[i],borderTopStyle:i===2?'solid':'dashed'}} aria-hidden="true"/>{label}</li>)}</ul>
+          <ul className="street-review-legend" aria-label="街景分布圖例">{streetCoverageLabels.map((label,i)=><li key={label}>
+            <span style={{borderTopColor:streetCoverageColors[i],borderTopStyle:i===2?'solid':'dashed'}} aria-hidden="true"/>{label}</li>)}</ul>
         </section>
-        <section className="street-review-panel" aria-label="街景點位查詢">
+        <section className="street-review-panel" aria-label="搜尋街景">
           {(road||focus)&&<div className="street-review-scope">
             <h2>{road ? data.coverage.roads[road.id]?.[0]||'未命名道路' : focus?.name}</h2>
-            <p>{road ? [`路段 ${road.id}`,coverageLabels[road.state],data.coverage.roads[road.id]?.[1]].filter(Boolean).join(' · ')
+            <p>{road ? [`路段 ${road.id}`,streetCoverageLabels[road.state],data.coverage.roads[road.id]?.[1]].filter(Boolean).join(' · ')
               : `${focus?.coordinates.length===1?'地點':'路段'}周圍 ${streetEvidenceRadiusM} 公尺內`}</p>
             <button type="button" className="button plain" onClick={resetScope}>查看全校街景</button>
           </div>}
-          <div className="street-review-inputs"><label>點位類型<select value={kind} onChange={event=>{setKind(event.target.value as KindFilter);setSelected(undefined);setLimit(24)}}>
+          <div className="street-review-inputs"><label>顯示類型<select value={kind} onChange={event=>{setKind(event.target.value as KindFilter);setSelected(undefined);setLimit(24)}}>
             <option value="all">所有類型（{scopedPoints.length.toLocaleString()}）</option>
             {Object.entries(kinds).map(([value,[label]])=><option key={value} value={value}>{label}（{(counts[value as Kind]??0).toLocaleString()}）</option>)}
-          </select></label><label>搜尋點位<input placeholder="例如 N0123 或 水杉道" value={query}
+          </select></label><label>搜尋街景<input placeholder="例如水杉道" value={query}
             onChange={event=>{setQuery(event.target.value);setSelected(undefined);setLimit(24)}} /></label></div>
           {selected&&<div className="street-review-detail"><h2 tabIndex={-1} ref={detailTitle}>{selected.name||selected.id}</h2>
             <p>{[kinds[selected.kind][0],selected.position,selected.date,selected.platform].filter(Boolean).join(' · ')}</p>
@@ -275,26 +273,26 @@ export default function StreetReviewDialog({focus: initialFocus,tasks,source,onC
             {field ? <>
               <p>{field.note}</p>
               <FieldSlopeReading point={field} />
-              <details><summary>這筆工作表的紀錄</summary><p>{selected.note}</p></details>
+              <details><summary>來源備註</summary><p>{selected.note}</p></details>
             </> : selected.note&&<p>{selected.note}</p>}
             {field?.photos.length ? <PhotoGallery key={field.id} photos={field.photos} /> : null}
             <StreetImage key={selected.id} links={selected.links} />
             {selected.check&&<p>{selected.check}</p>}
             <p>{[selected.id,selected.roads,selected.reference].filter(Boolean).join(' · ')}</p>
             <div className="street-review-links">{selected.links.map((url,i)=><a className="button secondary" key={url} href={url} target="_blank" rel="noreferrer">
-              {url.includes('mapillary.com')?'開啟 Mapillary':url.includes('google')||url.includes('goo.gl')?'開啟 Google 街景':`查看影像來源 ${i+1}`}<ExternalLink size={15} aria-hidden="true"/></a>)}
+              {url.includes('mapillary.com')?'開啟 Mapillary':url.includes('google')||url.includes('goo.gl')?'開啟 Google 街景':`查看照片 ${i+1}`}<ExternalLink size={15} aria-hidden="true"/></a>)}
             {field && onField && <button type="button" className="button secondary" onClick={()=>onField(field.id)}><Camera size={16} aria-hidden="true"/>查看現場照片與量測</button>}
             {showReport && <button type="button" className="button secondary" onClick={()=>onReport(selected.coordinate,task)}><MessageSquare size={16} aria-hidden="true"/>{task?.kind==='photo'?'補這一點的近照':task?.kind==='width'?'補這一點的淨寬':'回報附近路況'}</button>}
             {update && onViewReport && <button type="button" className="button secondary" onClick={()=>onViewReport(update.segmentId)}>查看使用者補充</button>}
-            <button className="button secondary" onClick={()=>{setSelectedRow(selected);setTab('tables')}}>對照原表</button></div>
+            <button className="button secondary" onClick={()=>{setSelectedRow(selected);setTab('tables')}}>查看這筆來源</button></div>
           </div>}
-          <p role="status">{points.length.toLocaleString()} 筆點位</p>
+          <p role="status">{points.length.toLocaleString()} 筆紀錄</p>
           {!points.length&&<p>{query||kind!=='all'?'可換個關鍵字或選擇所有類型。':road?'工作表沒有這段道路的關聯點。':'這個範圍內暫無街景紀錄。'}</p>}
           <ul className="street-review-points">{matches.slice(0,limit).map(({point,distanceM})=><li key={point.id}>
             <button aria-pressed={selected?.id===point.id} onClick={()=>choose(point)}><strong>{point.name||point.id}</strong>
               <span>{[kinds[point.kind][0],point.id,point.position,distanceM===null?null:`約 ${Math.round(distanceM)} 公尺`].filter(Boolean).join(' · ')}</span></button>
           </li>)}</ul>
-          {points.length>limit&&<button className="button secondary" onClick={()=>setLimit(limit+24)}>顯示更多點位</button>}
+          {points.length>limit&&<button className="button secondary" onClick={()=>setLimit(limit+24)}>顯示更多紀錄</button>}
         </section>
       </div>}
   </dialog>

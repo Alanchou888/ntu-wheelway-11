@@ -72,7 +72,7 @@ export function PlaceSearch({places,query,category,selected,recent,onQuery,onCho
           return <li key={place.id} role="presentation"><button type="button" role="option" id={`place-suggestion-${index}`} aria-selected={active===index} tabIndex={-1} onMouseDown={event=>event.preventDefault()} onClick={()=>choose(place)}>
             {field ? <FieldSymbol kind={field.kind} /> : <span className={`place-category-icon ${place.category}`}>{recent.includes(place.id)&&!query.trim()?<Clock size={18} aria-hidden="true"/>:<PlaceIcon category={place.category}/>}</span>}
             <span><strong>{place.name}</strong><small>{field ? `實勘 · ${fieldKinds[field.kind].label}` :
-              [categoryLabels[place.category], isOfficialCampusPlace(place) ? '臺大校方圖資' : '公開圖資', place.campusCode].filter(Boolean).join(' · ')}</small></span>
+              [categoryLabels[place.category], isOfficialCampusPlace(place) ? '臺大校方地圖' : '公開圖資', place.campusCode].filter(Boolean).join(' · ')}</small></span>
             <ArrowUpRight size={17} aria-hidden="true"/>
           </button></li>
         })}</ul>
@@ -118,7 +118,7 @@ export function PlaceList({catalog,results,category,title,onChoose,onBack,loadin
           {field ? <FieldSymbol kind={field.kind} /> : <span className={`place-category-icon ${place.category}`}><PlaceIcon category={place.category} size={22}/></span>}
           <span className="place-result-text"><strong>{place.name}</strong>
             {field ? <FieldSummary point={field} /> : <>
-              <small>{categoryLabels[place.category]} · {district??(isOfficialCampusPlace(place)?'臺大校方圖資':'公開圖資')}{place.campusCode&&` · ${place.campusCode}`}{place.level ? ` · 樓層標記 ${place.level}` : ''}{['yes','designated'].includes(place.wheelchair ?? '') ? ' · 圖資標為輪椅可用' : ''}</small>
+              <small>{categoryLabels[place.category]} · {district??(isOfficialCampusPlace(place)?'臺大校方地圖':'公開圖資')}{place.campusCode&&` · ${place.campusCode}`}{place.level ? ` · 樓層 ${place.level}` : ''}{['yes','designated'].includes(place.wheelchair ?? '') ? ' · 地圖標示輪椅可用' : ''}</small>
               {reference&&!isTaipeiCityPlace(place)&&<small>距總圖中心直線 {formatDistance(distance(reference.coordinate,place.coordinate))}</small>}
             </>}
           </span><ChevronRight size={16} aria-hidden="true"/>
@@ -130,7 +130,7 @@ export function PlaceList({catalog,results,category,title,onChoose,onBack,loadin
   </section>
 }
 
-export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPlanEndpoint,onChoose,onStreetReview,onNearbyReport,showExample,shareUrl,backLabel='返回地圖資訊'}:{place:CatalogPlace;catalog:PlaceCatalog;entrances:Entrance[];mode:Mode;onClose:()=>void;onEndpoint:(action:'from'|'to')=>void;onPlanEndpoint?:(action:'from'|'to')=>void;onChoose:(place:CatalogPlace)=>void;onStreetReview?:()=>void;onNearbyReport?:()=>void;showExample?:boolean;shareUrl:string;backLabel?:string}){
+export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPlanEndpoint,onChoose,onStreetReview,onNearbyReport,showExample,shareUrl,backLabel='返回地圖'}:{place:CatalogPlace;catalog:PlaceCatalog;entrances:Entrance[];mode:Mode;onClose:()=>void;onEndpoint:(action:'from'|'to')=>void;onPlanEndpoint?:(action:'from'|'to')=>void;onChoose:(place:CatalogPlace)=>void;onStreetReview?:()=>void;onNearbyReport?:()=>void;showExample?:boolean;shareUrl:string;backLabel?:string}){
   const [copy,setCopy]=useState('')
   const [fallback,setFallback]=useState(false)
   const heading=useRef<HTMLHeadingElement>(null)
@@ -158,7 +158,7 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
     const offsetM=distance(candidate.coordinate,place.coordinate)
     return offsetM<=250?[{candidate,offsetM}]:[]
   }).sort((a,b)=>a.offsetM-b.offsetM).slice(0,3)
-  const wheelchair=place.wheelchair?({yes:'來源標記為可使用',no:'來源標記為無法使用',limited:'來源標記為部分可使用',designated:'來源標記為輪椅專用'}[place.wheelchair]??place.wheelchair):'來源尚未提供'
+  const wheelchair=place.wheelchair?({yes:'地圖標示可供輪椅使用',no:'地圖標示輪椅無法通行',limited:'地圖標示輪椅通行受限',designated:'地圖標示為輪椅專用'}[place.wheelchair]??place.wheelchair):'暫無資料'
   const share=async()=>{try{await navigator.clipboard.writeText(shareUrl);setCopy('已複製地點連結');setFallback(false)}catch{setCopy('請複製下方地點連結');setFallback(true)}}
   const shareStatus=<>{copy&&<p className="place-copy-status" role="status">{copy}</p>}{fallback&&<input className="copy-fallback" aria-label="地點連結" readOnly value={shareUrl} onFocus={event=>event.target.select()}/>}</>
   const placeActions=(onStreetReview||onNearbyReport)&&<div className="place-evidence-actions">
@@ -203,7 +203,7 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
     <div className="place-card-top"><button className="back-link" onClick={onClose}><ArrowLeft size={17}/>{backLabel}</button><button className="icon-button" onClick={onClose} aria-label="關閉地點卡片"><X size={20}/></button></div>
     <div className={`place-card-symbol ${place.category}`}><PlaceIcon category={place.category} size={30}/><span>{categoryLabels[place.category]}</span></div>
     <h1 id="place-heading" ref={heading} tabIndex={-1}>{place.name}</h1>
-    <p className="place-card-subtitle">{[categoryLabels[place.category], isOfficialCampusPlace(place)?'臺大校方圖資':null, place.campusCode].filter(Boolean).join(' · ')}</p>
+    <p className="place-card-subtitle">{[categoryLabels[place.category], isOfficialCampusPlace(place)?'臺大校方地圖':null, place.campusCode].filter(Boolean).join(' · ')}</p>
     <div className={`place-card-actions ${planHere || place.routePlaceId?'':'share-only'}`}>
       {planHere ? <><button className="button primary" onClick={()=>planHere('to')}><ArrowRight size={17} aria-hidden="true"/>{plannedEntrance ? `前往${plannedEntrance.name}` : '設為終點'}</button>
         <button className="button secondary" onClick={()=>planHere('from')}><MapPin size={17} aria-hidden="true"/>設為起點</button></>
@@ -218,15 +218,13 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
         <FieldSymbol kind={point.kind} /><span><strong>{point.name}</strong><FieldSummary point={point} /></span><ChevronRight size={16} aria-hidden="true"/>
       </button>)}
     </section>}
-    {cityPlace && !inPilot && <p className="place-card-subtitle">此地點在公館至大安森林公園的路線試算區之外。</p>}
+    {cityPlace && !inPilot && <p className="place-card-subtitle">這個地點不在目前的路線規劃範圍內。</p>}
     {example && <details className="campus-showcase" open={showExample || undefined}>
-      <summary>展示資料 · {example.title}</summary>
+      <summary>周邊觀察 · {example.title}</summary>
       <p>{example.note}</p>
-      {(example.width !== undefined || example.grade !== undefined || example.step !== undefined) && <dl className="place-facts">
-        {example.width !== undefined && <div><dt>淨寬</dt><dd>{example.width} 公分</dd></div>}
-        {example.grade !== undefined && <div><dt>坡度</dt><dd><GradeReading grade={example.grade} /></dd></div>}
-        {example.step !== undefined && <div><dt>階差</dt><dd>{example.step} 公分</dd></div>}
-      </dl>}
+      {example.street && <a className="place-external-map" href={example.street.url} target="_blank" rel="noreferrer">
+        查看街景（{example.street.date}）<ArrowUpRight size={14} aria-hidden="true" />
+      </a>}
     </details>}
     {placeActions}
     {googleMapsQuery && <a className="place-external-map" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(googleMapsQuery)}`} target="_blank" rel="noreferrer">
@@ -235,22 +233,22 @@ export function PlaceCard({place,catalog,entrances,mode,onClose,onEndpoint,onPla
     {place.guideUrl && <div><a className="place-external-map" href={place.guideUrl} target="_blank" rel="noreferrer">
       臺大官方景點介紹<ArrowUpRight size={15} aria-hidden="true" />
     </a></div>}
-    {place.routePlaceId&&<p className="place-route-scope connected">地圖上的館名標示建物中心，路線起終點另有標記。</p>}
+    {place.routePlaceId&&<p className="place-route-scope connected">館名標在建物中央，路線起終點另有標記。</p>}
     <dl className="place-facts">
       {place.note&&!place.routePlaceId&&<div><dt>位置</dt><dd>{place.note.replace('公開設施點位，尚未由團隊實地查核。', '公開設施點位')}</dd></div>}
       {place.address&&<div><dt>地址</dt><dd>{place.address}</dd></div>}
       <div><dt>開放時間</dt><dd>{place.openingHours??'暫無資料'}</dd></div>
-      <div><dt>輪椅資訊</dt><dd>{place.sourceId==='taipei-toilets'||place.sourceId==='taipei-metro'?'來源列有無障礙設施，尚未實地查核。':wheelchair}</dd></div>
-      {place.level&&<div><dt>{place.sourceId === 'osm-amenities' ? '樓層標記' : '樓層'}</dt><dd>{place.level}</dd></div>}
-      {place.widthM!==null&&<div><dt>圖資路寬</dt><dd>{place.widthM} 公尺</dd></div>}
-      {place.slopePercent!==null&&<div><dt>圖資坡度</dt><dd><GradeReading grade={place.slopePercent} /></dd></div>}
+      <div><dt>輪椅通行</dt><dd>{place.sourceId==='taipei-toilets'||place.sourceId==='taipei-metro'?'地圖資料列有無障礙設施。':wheelchair}</dd></div>
+      {place.level&&<div><dt>樓層</dt><dd>{place.level}</dd></div>}
+      {place.widthM!==null&&<div><dt>路寬（地圖標示）</dt><dd>{place.widthM} 公尺</dd></div>}
+      {place.slopePercent!==null&&<div><dt>坡度（地圖標示）</dt><dd><GradeReading grade={place.slopePercent} /></dd></div>}
     </dl>
-    {place.routePlaceId&&<section className="place-entrances"><h2>{mode==='demo'?'先前記錄的位置':'路線入口'}</h2>{entrances.length?<ul>{entrances.map(entrance=><li key={entrance.id}><MapPin size={17}/><div><strong>{entrance.name}</strong><p>{entrance.source}</p>{entrance.verifiedAt&&<small>查核日期 {formatDate(entrance.verifiedAt)}</small>}</div></li>)}</ul>:<p>目前沒有符合條件的路線位置。</p>}</section>}
+    {place.routePlaceId&&<section className="place-entrances"><h2>{mode==='demo'?'先前記錄的位置':'路線入口'}</h2>{entrances.length?<ul>{entrances.map(entrance=><li key={entrance.id}><MapPin size={17}/><div><strong>{entrance.name}</strong><p>{entrance.source}</p>{entrance.verifiedAt&&<small>查核日期 {formatDate(entrance.verifiedAt)}</small>}</div></li>)}</ul>:<p>目前沒有入口紀錄。</p>}</section>}
     {place.photos.length>0&&<section className="place-photo-section"><h2>地點照片</h2><PhotoGallery photos={place.photos}/></section>}
     {nearby.length>0&&<section className="place-nearby"><h2>附近設施<span>直線 250 m 內</span></h2>{nearby.map(({candidate,offsetM})=><button key={candidate.id} onClick={()=>onChoose(candidate)}><PlaceIcon category={candidate.category} size={18}/><span>{candidate.name}<small>直線 {formatDistance(offsetM)}</small></span><ChevronRight size={16}/></button>)}</section>}
     <details className="field-source">
       <summary>資料說明</summary>
-      <p>{source?.label??'地點圖資'} · 取得於 {formatDate(place.retrievedAt)}</p>
+      <p>{source?.label??'地圖資料'} · 資料日期 {formatDate(place.retrievedAt)}</p>
       <a href={place.sourceUrl} target="_blank" rel="noreferrer">查看原始來源<ArrowUpRight size={14} aria-hidden="true"/></a>
     </details>
   </article>

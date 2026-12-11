@@ -54,18 +54,18 @@ export default function RouteEvidencePhotos({ coordinates, places, onField, inde
   return <section className="planner-route-photos" aria-labelledby={headingId}>
     <h3 id={headingId}>沿途街景與照片</h3>
     {street ? <div className="planner-photo-card" key={street.key}>
-      <p><strong>Mapillary 街景</strong> · 取景點{distanceLabel(street.distanceM)}{street.point.date && ` · ${street.point.date}`}</p>
-      {reviewedPavement[street.key] && <p><strong>街景判讀</strong> · {reviewedPavement[street.key]}</p>}
+      <p><strong>Mapillary 街景</strong> · 拍攝位置{distanceLabel(street.distanceM)}{street.point.date && ` · ${street.point.date}`}</p>
+      {reviewedPavement[street.key] && <p>{reviewedPavement[street.key]}</p>}
       <div className="planner-street-playback" id={playbackHintId}>
         <Play size={17} fill="currentColor" aria-hidden="true" />
         <div><strong>播放街景</strong><p>按畫面上方的 ▶，依 Mapillary 的拍攝順序播放。</p></div>
       </div>
       <iframe src={`https://www.mapillary.com/embed?image_key=${street.key}&style=photo`}
         title="Mapillary 街景播放器" aria-describedby={playbackHintId} loading="lazy" referrerPolicy="strict-origin" />
-      <a href={street.link} target="_blank" rel="noreferrer">開啟 Mapillary 原圖</a>
-    </div> : <p className="planner-source-note" role="status">{failed ? '街景清單暫時無法載入。' : index ? '這條路線附近沒有可直接預覽的街景。' : '正在找路線附近的街景…'}</p>}
+      <a href={street.link} target="_blank" rel="noreferrer">在 Mapillary 看原圖</a>
+    </div> : <p className="planner-source-note" role="status">{failed ? '街景暫時無法載入。' : index ? '這條路線附近沒有可直接預覽的街景。' : '正在找路線附近的街景…'}</p>}
     {field && <div className="planner-photo-card" key={field.place.id}>
-      <p><strong>{field.place.name}</strong><br />團隊實勘 · 紀錄點{distanceLabel(field.distanceM)}</p>
+      <p><strong>{field.place.name}</strong><br />現場紀錄 · 位置{distanceLabel(field.distanceM)}</p>
       <PhotoGallery photos={field.place.photos} />
       <button type="button" className="button secondary" onClick={() => onField(field.place.id)}>查看實勘點</button>
     </div>}

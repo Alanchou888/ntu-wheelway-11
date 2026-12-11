@@ -210,6 +210,13 @@ export function formatFieldAngle(degrees: number | null): string {
   return degrees === null ? '待確認' : `${String(degrees).replace('-', '−')}°`
 }
 
+export function fieldAngleRange(point: FieldObservation) {
+  const angles = point.angles?.flatMap(reading => reading.degrees ?? []) ?? []
+  if (!angles.length) return
+  const from = Math.min(...angles), to = Math.max(...angles)
+  return from === to ? formatFieldAngle(from) : `${formatFieldAngle(from)} 至 ${formatFieldAngle(to)}`
+}
+
 export function withFieldObservations(catalog: PlaceCatalog): PlaceCatalog {
   const places: CatalogPlace[] = observations.map(point => ({
     id: point.id, name: point.name, coordinate: point.coordinate, category: 'field',

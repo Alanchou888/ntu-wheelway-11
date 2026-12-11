@@ -119,7 +119,7 @@
 .field-readings dt { font-size: 12px; color: #48675f; }
 .field-readings dd { margin: 2px 0 0; }
 .field-readings dd strong { color: #155d52; font-size: 21px; font-variant-numeric: tabular-nums; }
-.field-readings dd > span:not(.slope-point-reference) { display: block; color: #31554d; font-size: 12px; line-height: 1.65; }
+.field-readings dd > span { display: block; color: #31554d; font-size: 12px; line-height: 1.65; }
 .field-show-all { margin-top: 12px; }
 .field-source { margin-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; line-height: 1.75; }
 .field-source summary { min-height: 44px; padding: 11px 0; cursor: pointer; color: var(--green); font-weight: 600; }

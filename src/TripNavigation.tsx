@@ -95,7 +95,7 @@ export default function TripNavigation({ route, session, destination, onTripChan
     {location.fix && <small>定位精度 {accuracyLabel(location.fix.accuracyM)}</small>}
     <div className="trip-actions">
       <button className="button secondary" type="button" onClick={() => needsRetry || !live ? session.startTrip() : session.setFollowing(true)}>
-        <LocateFixed size={16} aria-hidden="true" />{needsRetry || !live ? '重新定位' : '跟隨位置'}
+        <LocateFixed size={16} aria-hidden="true" />{needsRetry || !live ? '重新定位' : '跟隨我的位置'}
       </button>
       {'speechSynthesis' in window && <button className="button secondary" type="button" aria-pressed={voice}
         onClick={() => { lastSpeech.current = ''; window.speechSynthesis.cancel(); setVoice(!voice) }}>

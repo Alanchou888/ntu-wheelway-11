@@ -19,7 +19,7 @@ export default function StreetMapPanel({ title, points, selected, loading, faile
   const index = points.findIndex(point => point.id === selected?.id)
   const key = selected?.links.map(mapillaryKey).find(Boolean)
   return <section className="street-map-panel" aria-labelledby="street-map-heading">
-    <button className="back-link" onClick={onClose}><ArrowLeft size={17} aria-hidden="true" />結束街景瀏覽</button>
+    <button className="back-link" onClick={onClose}><ArrowLeft size={17} aria-hidden="true" />關閉街景</button>
     <h1 id="street-map-heading" tabIndex={-1}>{title}</h1>
     {selected && <article className="street-map-photo" aria-label="選取的街景">
       <h2 id="street-map-photo-heading" tabIndex={-1}>{streetPointLabel(selected)}</h2>
@@ -29,9 +29,9 @@ export default function StreetMapPanel({ title, points, selected, loading, faile
       {selected.note && <p>{selected.note}</p>}
       <div className="street-map-links">
         {selected.links.map((url, i) => <a key={url} href={url} target="_blank" rel="noreferrer">
-          {mapillaryKey(url) ? '開啟 Mapillary' : /google|goo\.gl/.test(url) ? '開啟 Google 街景' : `查看影像來源 ${i + 1}`}
+          {mapillaryKey(url) ? '在 Mapillary 查看' : /google|goo\.gl/.test(url) ? '在 Google 街景查看' : `查看照片 ${i + 1}`}
         </a>)}
-        <button className="button plain" onClick={() => onSources(selected)} aria-haspopup="dialog">對照原表</button>
+        <button className="button plain" onClick={() => onSources(selected)} aria-haspopup="dialog">查看這筆來源</button>
       </div>
       {index >= 0 && <div className="street-map-stepper">
         <button type="button" className="icon-button" aria-label="上一個街景點" disabled={index === 0} onClick={() => onChoose(points[index - 1])}><ChevronLeft aria-hidden="true" size={20} /></button>
@@ -39,12 +39,12 @@ export default function StreetMapPanel({ title, points, selected, loading, faile
         <button type="button" className="icon-button" aria-label="下一個街景點" disabled={index + 1 === points.length} onClick={() => onChoose(points[index + 1])}><ChevronRight aria-hidden="true" size={20} /></button>
       </div>}
     </article>}
-    {loading ? <p role="status">載入街景…</p> : failed ? <p role="status">街景清單暫時無法載入。</p>
+    {loading ? <p role="status">載入街景…</p> : failed ? <p role="status">街景暫時無法載入。</p>
       : points.length ? <ol className="street-map-points" aria-label="可查看的街景">
         {points.map((point, i) => <li key={point.id}><button type="button" onClick={() => onChoose(point)} aria-pressed={point.id === selected?.id}>
           <Camera size={17} aria-hidden="true" /><span>{i + 1}. {streetPointLabel(point)}{point.date && <small>{point.date}</small>}</span>
         </button></li>)}
-      </ol> : <p role="status">這個範圍沒有街景點位。</p>}
+      </ol> : <p role="status">這一帶沒有可查看的街景。</p>}
     <button className="button plain" onClick={() => onSources()} aria-haspopup="dialog">街景資料來源</button>
   </section>
 }

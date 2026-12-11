@@ -26,6 +26,7 @@ import type { PlannerMapOverlay } from './planner-map'
 import { streetCoverageColors, streetCoverageLabels, streetReviewDataRoot } from './street-evidence'
 import type { StreetCoverage, StreetReviewPoint } from './street-evidence'
 import { streetPointLabel } from './StreetMapPanel'
+import { conditionIcon, drawLegendExamples, legendExamples } from './map-legend-examples'
 
 interface Props {
   campus: Campus; routes: Route[]; selectedId: string; segmentId: string; mode: Mode; screen: Screen
@@ -83,6 +84,9 @@ export default function CampusMap(props: Props) {
   const layerButton=useRef<HTMLButtonElement>(null)
   const layerPanel = useRef<HTMLDivElement>(null)
   const [layersOpen, setLayersOpen] = useState(false)
+  const [showLegendExamples, setShowLegendExamples] = useState(false)
+  const [exampleRequest, setExampleRequest] = useState<string>()
+  const exampleMarkers = useRef<Map<string, L.Marker> | null>(null)
   const [showStreetCoverage, setShowStreetCoverage] = useState(false)
   const [streetCoverageError, setStreetCoverageError] = useState(false)
   useEffect(()=>{if(!layersOpen)return;const close=(event:KeyboardEvent)=>{if(event.key==='Escape'){setLayersOpen(false);layerButton.current?.focus()}};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close)},[layersOpen])
@@ -111,6 +115,7 @@ export default function CampusMap(props: Props) {
   const geometryKey = useMemo(() => JSON.stringify(props.routes.map(routeCoordinates)), [props.routes])
   const overviewRouteId = ['detail', 'confirm', 'editor'].includes(props.screen) ? props.selectedId : ''
   const mapPicking = props.communityPicker ? 'report' : props.planner?.picking
+  const canShowExamples = props.screen !== 'editor' && !mapPicking && !props.pickingEntrance && !tripActive && !props.street
   const mapPick = useRef<HTMLButtonElement>(null)
   const plannerFitKey = props.planner
     ? `plan|${props.planner.selectedId ?? ''}|${props.planner.plan.start?.coordinate ?? ''}|${props.planner.plan.end?.coordinate ?? ''}`
@@ -254,6 +259,30 @@ export default function CampusMap(props: Props) {
     return () => { observer.disconnect(); map.remove(); mapRef.current = null; routesRef.current = null; facilitiesRef.current = null; wmsRef.current = null; previewRef.current = null; ownMarkerRef.current=null;accuracyRef.current=null;ownFocusRef.current=0;placesRef.current=null;buildingClicksRef.current=null }
   }, [props.campus])
 
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !showLegendExamples || !canShowExamples) return
+    const { layer, markers } = drawLegendExamples(map, id => actions.current.onSelectPlace?.(id))
+    exampleMarkers.current = markers
+    return () => { layer.remove(); exampleMarkers.current = null }
+  }, [showLegendExamples, canShowExamples, props.campus])
+
+  useEffect(() => {
+    if (!exampleRequest) return
+    const map = mapRef.current
+    const marker = exampleMarkers.current?.get(exampleRequest)
+    setExampleRequest(undefined)
+    if (!map || !marker) return
+    const padding = visiblePadding()
+    const zoom = Math.max(19, map.getZoom())
+    const point = marker.getLatLng()
+    const shift = L.point(padding.topLeft).subtract(L.point(padding.bottomRight)).divideBy(2)
+    if (padding.mobile) shift.y += 45
+    const center = padding.usable ? map.unproject(map.project(point, zoom).subtract(shift), zoom) : point
+    map.setView(center, zoom, { animate: false })
+    marker.openPopup()
+  }, [exampleRequest])
+
   const streetActive = !!props.street
   const panningToStreetPoint = useRef(false)
   useEffect(() => {
@@ -354,7 +383,7 @@ export default function CampusMap(props: Props) {
         if (span.approximate) {
           if (!focus || isSelected) {
             const label = document.createElement('span')
-            label.textContent = '博雅館內走向約略'
+            label.textContent = '博雅館內概略動線'
             const icon = L.divIcon({ className: 'indoor-map-label', html: label, iconSize: [122, 24], iconAnchor: [61, 12] })
             L.marker(latlng(lineMidpoint(span.coordinates)), { icon, interactive: false, keyboard: false }).addTo(group)
           }
@@ -370,7 +399,7 @@ export default function CampusMap(props: Props) {
         const reports=(props.communityReports??[]).filter(r=>reportMatchesSegment(r,segment,props.communitySegments))
         const active=reports.filter(r=>reportState(r).kind==='active')
         const blocked=active.some(r=>r.impact==='blocked'),difficult=active.some(r=>r.impact==='difficult')
-        const style=theme==='slope'?slopeStyle(segment.maxSlopePercent):{color:blocked?'#973628':difficult?'#a55d16':'#67778a',dashArray:blocked?'3 4':difficult?'10 4':'3 6',label:blocked?'近期有人回報無法通行':difficult?'近期有人回報通行困難':reports.length?'其他社群回報':'尚無路況回報'}
+        const style=theme==='slope'?slopeStyle(segment.maxSlopePercent):{color:blocked?'#973628':difficult?'#a55d16':'#67778a',dashArray:blocked?'3 4':difficult?'10 4':'3 6',label:blocked?'近期有人回報無法通行':difficult?'近期有人回報通行困難':reports.length?'其他使用者回報':'尚無路況回報'}
         const label=document.createElement('span');label.textContent=`${segment.name}：${theme==='slope'?(segment.maxSlopePercent===null?'坡度未知':`最大坡度 ${segment.maxSlopePercent}%${props.mode==='demo'?'（示範）':''}`):style.label}`
         L.polyline(segment.coordinates.map(latlng),{color:style.color,weight:segment.id===props.segmentId?8:isSelected?6:4,opacity:focus&&!isSelected?0.5:1,dashArray:style.dashArray}).bindTooltip(label).on('click',()=>actions.current.onSelectSegment(segment.id)).addTo(group)
       })
@@ -430,7 +459,7 @@ export default function CampusMap(props: Props) {
       const title = document.createElement('strong')
       title.textContent = facility.name
       const body = document.createElement('p')
-      body.textContent = '公開斜坡道點位，尚未由團隊查核。'
+      body.textContent = '地圖標示的坡道'
       content.append(title, body)
       L.circleMarker(latlng(facility.coordinate), { radius: 6, color: '#fff', weight: 2, fillColor: '#c38a39', fillOpacity: .9 }).bindPopup(content).addTo(group)
     })
@@ -582,7 +611,7 @@ export default function CampusMap(props: Props) {
       const marker=L.marker(latlng(place.coordinate),{icon,keyboard:true,title:place.name,zIndexOffset:active?850:place.routePlaceId?240:place.category==='building'?60:100,bubblingMouseEvents:false}).bindTooltip(label,{permanent:active,direction:'top',offset:[0,-18],className:'catalog-place-label'}).addTo(group)
       marker.on('click',()=>actions.current.onSelectPlace?.(place.id))
       const target=marker.getElement()
-      target?.setAttribute('aria-label',`開啟${field ? '實勘點' : '公開地點'} ${label.textContent}，${kind?.label ?? categoryLabels[place.category]}`)
+      target?.setAttribute('aria-label',`開啟${field ? '實勘點' : '地點'} ${label.textContent}，${kind?.label ?? categoryLabels[place.category]}`)
       target?.setAttribute('role', 'button')
       if(target)L.DomEvent.on(target,'keydown',event=>{const key=(event as KeyboardEvent).key;if(key==='Enter'||key===' '){L.DomEvent.stop(event);actions.current.onSelectPlace?.(place.id)}})
     }
@@ -768,6 +797,10 @@ export default function CampusMap(props: Props) {
     return () => { tripLine.current?.remove(); tripLine.current = null }
   }, [props.trip?.progress, props.campus])
 
+  useEffect(() => {
+    mapRef.current?.closePopup()
+  }, [props.screen, props.planner?.selectedId])
+
   return <section className={`map-shell${tripActive ? ' trip-map' : ''}`} aria-label="臺大校園路線地圖" inert={props.mapObscured}>
     <div className={`map-canvas ${props.pickingEntrance ? 'picking-entrance' : ''} ${mapPicking ? 'planner-picking' : ''}`} ref={rootRef} role="group" aria-label="校園地圖，所有路線與路段亦可使用旁邊的清單操作" />
     {props.pickingEntrance && <div className="map-pick-note" role="status">點選入口位置，座標會填入目前草稿</div>}
@@ -818,6 +851,18 @@ export default function CampusMap(props: Props) {
         <button className="map-tool" onClick={() => mapRef.current?.zoomIn()} disabled={zoom >= 20} aria-label="放大地圖"><Plus size={19} aria-hidden="true" /></button>
         <button className="map-tool" onClick={() => mapRef.current?.zoomOut()} disabled={zoom <= 11} aria-label="縮小地圖"><Minus size={19} aria-hidden="true" /></button>
       </div>
+      {canShowExamples && <section className="layer-examples" aria-label="展示資料">
+        <label><input type="checkbox" checked={showLegendExamples} onChange={event => setShowLegendExamples(event.target.checked)} /><span>顯示展示標記</span></label>
+        <ul>{legendExamples.map(example => <li key={example.id}>
+          <button type="button" className={`map-example-${example.kind}`} aria-label={`查看${example.label}展示`} onClick={() => {
+            setLayersOpen(false)
+            device.session.setFollowing(false)
+            actions.current.onLocationActivity?.()
+            setShowLegendExamples(true)
+            setExampleRequest(example.id)
+          }}><span className="map-example-symbol" aria-hidden="true" dangerouslySetInnerHTML={{ __html: conditionIcon(example.kind) }} />{example.label}</button>
+        </li>)}</ul>
+      </section>}
       {props.planner && <ul className="planner-layer-key" aria-label="規劃路線圖例">
         <li><i className="legend-line planned" />規劃路線</li>
         {props.planner.routes.length > 1 && <li><i className="legend-line planned distinct" />加粗處為所選路線獨有路段</li>}
@@ -829,22 +874,21 @@ export default function CampusMap(props: Props) {
         <ul className="field-legend" aria-label="實勘點圖例">{Object.entries(fieldKinds).map(([kind, item]) =>
           <li key={kind}><span className={`field-symbol field-kind-${kind}`} aria-hidden="true">{item.symbol}</span>{item.label}</li>
         )}</ul>
-        <p>數字標記可開啟一組實勘點。白色圖釘來自公開圖資。</p>
+        <p>點選有數字的標記可查看多筆實勘。白色標記來自地圖資料。</p>
       </div>}
       {props.onThemeChange&&<><ThemeChooser theme={theme} showSlope={props.routes.some(route => route.segments.some(segment => segment.maxSlopePercent !== null))} onChange={next=>{props.onThemeChange?.(next);setLayersOpen(false);layerButton.current?.focus()}} /><ThemeLegend theme={theme} simulatedSlopes={simulatedSlopes}/></>}
       <label><input type="checkbox" checked={showCampus} onChange={e => setShowCampus(e.target.checked)} /><span>臺大校園建物與道路</span></label>
-      <label><input type="checkbox" checked={showStreetCoverage} onChange={e => setShowStreetCoverage(e.target.checked)} /><span>街景覆蓋</span></label>
-      {showStreetCoverage && (streetCoverageError ? <p role="status">街景覆蓋暫時無法載入。</p> :
+      <label><input type="checkbox" checked={showStreetCoverage} onChange={e => setShowStreetCoverage(e.target.checked)} /><span>街景分布</span></label>
+      {showStreetCoverage && (streetCoverageError ? <p role="status">街景分布暫時無法載入。</p> :
         <ul className="street-coverage-key">{streetCoverageLabels.map((label, index) =>
           <li key={label}><i style={{ borderColor: streetCoverageColors[index], borderTopStyle: index === 0 ? 'dotted' : index === 1 ? 'dashed' : 'solid' }} />{label}</li>)}</ul>)}
-      <label><input type="checkbox" checked={showFacilities} disabled={theme!=='routes'} onChange={e => setShowRamps(e.target.checked)} /><span>公開斜坡道 <small>{props.campus.facilities.length} 個</small></span></label>
-      <label><input type="checkbox" checked={theme==='conditions'||theme==='routes'&&showCommunity} disabled={theme!=='routes'} onChange={e=>setShowCommunity(e.target.checked)}/><span>社群路況 <small>{props.communityReports?.length??0} 則</small></span></label>
-      <p>公開點位尚未實地查核。</p>
+      <label><input type="checkbox" checked={showFacilities} disabled={theme!=='routes'} onChange={e => setShowRamps(e.target.checked)} /><span>坡道 <small>{props.campus.facilities.length} 個</small></span></label>
+      <label><input type="checkbox" checked={theme==='conditions'||theme==='routes'&&showCommunity} disabled={theme!=='routes'} onChange={e=>setShowCommunity(e.target.checked)}/><span>使用者回報 <small>{props.communityReports?.length??0} 則</small></span></label>
     </div>,rootRef.current?.closest('.route-workspace')??document.body)}
-    {(baseError || (showCampus && campusError)) && <div className="map-network-note" role="status"><CloudOff size={15} />{baseError ? '底圖暫時無法載入，仍可查看動線與清單。' : '校園圖層暫時無法載入，仍可使用底圖與動線。'}</div>}
+    {(baseError || (showCampus && campusError)) && <div className="map-network-note" role="status"><CloudOff size={15} />{baseError ? '底圖暫時無法顯示，仍可查看路線與清單。' : '校園建物與道路圖層暫時無法顯示，仍可查看路線。'}</div>}
     <div className={`map-legend ${props.planner ? 'planner-map-key' : theme!=='routes'?'theme-legend':''}`} aria-live="polite">
       {props.planner ? <><span><i className="legend-line planned" />規劃路線</span><span><i className="legend-line alt" />替代路線</span>{Object.entries(routeConditionStyles).map(([key, style]) => <span key={key}><i className={`legend-line condition-${key}`} />{style.label}</span>)}</>
-        : theme!=='routes'?<ThemeLegend theme={theme} simulatedSlopes={simulatedSlopes}/>:props.screen === 'editor' ? <span><MapPin size={15} />實勘草稿，尚未發布</span> : !props.routes.length ? <span><MapPin size={15} />臺大校總區</span> : props.mode === 'demo' ? <><span><i className="legend-line gentle" />去程</span><span><i className="legend-line direct" />回程</span>{showWalkedPoints && <span>博雅館內走向約略</span>}</> : <span><MapPin size={15} />已查核動線</span>}
+        : theme!=='routes'?<ThemeLegend theme={theme} simulatedSlopes={simulatedSlopes}/>:props.screen === 'editor' ? <span><MapPin size={15} />實勘草稿，尚未發布</span> : !props.routes.length ? <span><MapPin size={15} />臺大校園</span> : props.mode === 'demo' ? <><span><i className="legend-line gentle" />去程</span><span><i className="legend-line direct" />回程</span>{showWalkedPoints && <span>博雅館內概略動線</span>}</> : <span><MapPin size={15} />已查核動線</span>}
     </div>
     <div className="map-north" aria-hidden="true"><span>↑</span>N</div>
   </section>

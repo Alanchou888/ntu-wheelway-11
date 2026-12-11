@@ -24,7 +24,7 @@ export interface StreetReviewIndex {
 }
 
 export type StreetCoverage = { lines: [string, number, number, Coordinate[]][]; roads: Record<string, [string, string]>; stats: number[][] }
-export const streetCoverageLabels = ['缺近照支持', '僅一端有近照', '兩端有近照']
+export const streetCoverageLabels = ['兩端都無街景', '只有一端有街景', '兩端都有街景']
 export const streetCoverageColors = ['#667785', '#ab701b', '#0b7c6b']
 
 export function mapillaryKey(link: string) {
