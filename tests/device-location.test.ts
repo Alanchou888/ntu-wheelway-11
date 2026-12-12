@@ -93,6 +93,41 @@ describe('position quality and recovery',()=>{
     expect(provider.watchPosition).toHaveBeenCalledTimes(1)
     expect(isLiveLocation(session.snapshot())).toBe(true)
   })
+  it('falls back when only stale positions arrive and repeated clicks keep the attempt active', () => {
+    const session = new DeviceLocationSession(provider, true, () => now)
+    session.startTrip()
+    success[0](fix({}, now - 45_000))
+    now += 10_000
+    session.startTrip()
+    success[0](fix({}, now - 45_000))
+    expect(provider.watchPosition).toHaveBeenCalledTimes(1)
+    now += 2_000
+    session.tick()
+    expect(provider.clearWatch).toHaveBeenCalledWith(0)
+    expect(provider.watchPosition).toHaveBeenLastCalledWith(expect.any(Function), expect.any(Function),
+      { enableHighAccuracy: false, maximumAge: 0, timeout: 20_000 })
+    success[0](fix())
+    expect(session.snapshot().fix).toBeNull()
+    success[1](fix())
+    expect(isLiveLocation(session.snapshot())).toBe(true)
+  })
+
+  it('ends the wait without following when approximate positioning also returns stale data', () => {
+    const session = new DeviceLocationSession(provider, true, () => now)
+    session.startTrip()
+    success[0](fix({}, now - 45_000))
+    now += 12_000
+    session.tick()
+    success[1](fix({}, now - 45_000))
+    now += 20_000
+    session.tick()
+    expect(session.snapshot()).toMatchObject({ status: 'error', fix: null, following: false })
+    expect(provider.clearWatch).toHaveBeenCalledWith(1)
+    session.startTrip()
+    success[2](fix())
+    expect(isLiveLocation(session.snapshot())).toBe(true)
+  })
+
   it('marks old readings as stale and refuses to follow them',()=>{
     const session=new DeviceLocationSession(provider,true,()=>now);session.start();success[0](fix());session.setFollowing(false);now+=LOCATION_FRESH_MS+1;session.tick();session.setFollowing(true);expect(isLiveLocation(session.snapshot())).toBe(false);expect(session.snapshot().following).toBe(false)
   })
