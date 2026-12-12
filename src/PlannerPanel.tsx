@@ -1,6 +1,6 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowDownUp, ArrowLeft, Bookmark, Camera, ChevronDown, Copy, List, MapPin, Ruler, X } from 'lucide-react'
+import { ArrowDownUp, ArrowLeft, Bookmark, Camera, ChevronDown, Copy, List, LocateFixed, MapPin, Ruler, X } from 'lucide-react'
 import { fieldAngleRange, fieldObservation } from './field-observations'
 import { reportMeasurementLabels } from './community-model'
 import { measurementPrompts, routeMeasurementRequests } from './route-measurement-requests'
@@ -10,7 +10,7 @@ import { canPlanToPlace, planningPreferences } from './planning-params'
 import type { EndpointSlot, PlanEndpoint, PlanRequest, PlanningPreference } from './planning-params'
 import { FieldSummary, FieldSymbol } from './PlaceDiscovery'
 import { formatDate, formatDistance } from './routes'
-import { estimateSpeedKmh, reportSummary } from './routing-plan'
+import { estimateSpeedKmh, maxSnapM, reportSummary } from './routing-plan'
 import type { PlannedLeg, PlannedRoute, PlanningResult } from './routing-plan'
 import { inRoutingBounds, pilotRoutingBounds } from './routing-network'
 import type { RoutingNetwork } from './routing-network'
@@ -29,6 +29,7 @@ import RouteEvidencePhotos, { useStreetReviewIndex } from './RouteEvidencePhotos
 import RouteLegConditions from './RouteLegConditions'
 import TripNavigation from './TripNavigation'
 import type { tripProgress } from './trip-progress'
+import { accuracyLabel, isLiveLocation, LOCATION_FRESH_MS } from './device-location'
 import type { DeviceLocationSession } from './device-location'
 import './planner.css'
 
@@ -200,6 +201,7 @@ interface Props {
   plan: PlanRequest; result?: PlanningResult; selected?: PlannedRoute; activeLeg?: PlannedLeg
   network?: RoutingNetwork; networkError: boolean; places: CatalogPlace[]
   reportsNote: string; shareMessage: string; manualLink?: string
+  onDeviceStart: (coordinate: PlanEndpoint['coordinate']) => void
   onPlace: (slot: EndpointSlot, place: CatalogPlace) => void
   onMap: (slot: EndpointSlot) => void; onClear: (slot: EndpointSlot) => void
   onSwap: () => void; onPreference: (value: PlanningPreference) => void
@@ -219,6 +221,43 @@ interface Props {
 export default function PlannerPanel(props: Props) {
   const { plan, network, result, selected, activeLeg, travelRole } = props
   const settingsId = useId()
+  const location = useSyncExternalStore(props.locationSession.subscribe, props.locationSession.snapshot, props.locationSession.snapshot)
+  const [locatingStart, setLocatingStart] = useState(false)
+  const [startLocationNote, setStartLocationNote] = useState('')
+  const onDeviceStart = useRef(props.onDeviceStart)
+  onDeviceStart.current = props.onDeviceStart
+  const useFix = (fix: NonNullable<typeof location.fix>) => {
+    if (fix.accuracyM > maxSnapM) {
+      setStartLocationNote(`目前定位誤差${accuracyLabel(fix.accuracyM)}。請用地圖選擇你所在的步道作為起點。`)
+      return
+    }
+    setStartLocationNote('')
+    onDeviceStart.current(fix.coordinate)
+  }
+  useEffect(() => {
+    if (!locatingStart) return
+    if (location.fix && isLiveLocation(location)) {
+      setLocatingStart(false)
+      useFix(location.fix)
+    } else if (location.status === 'error' || location.status === 'paused' || location.status === 'off') {
+      setLocatingStart(false)
+      setStartLocationNote(location.message || '可在地圖上手動選擇起點。')
+    }
+  }, [location, locatingStart])
+  const locateStart = () => {
+    const current = props.locationSession.snapshot()
+    if (current.fix && isLiveLocation(current) && Date.now() - current.fix.timestamp <= LOCATION_FRESH_MS) {
+      useFix(current.fix)
+      return
+    }
+    setStartLocationNote('')
+    setLocatingStart(true)
+    if (current.status !== 'requesting') props.locationSession.start()
+  }
+  const cancelLocationStart = () => {
+    setLocatingStart(false)
+    setStartLocationNote('')
+  }
   const resultHeading = useRef<HTMLHeadingElement>(null)
   const endpointKey = `${plan.start?.coordinate}|${plan.end?.coordinate}`
   const [editingEndpoints, setEditingEndpoints] = useState<string>()
@@ -261,11 +300,17 @@ export default function PlannerPanel(props: Props) {
     <p className="planner-source-note">可規劃公館、臺大校園至大安森林公園一帶的路線。</p>
     <div className="planner-endpoints">
       {(['start', 'end'] as const).map(slot => <EndpointField key={slot}
-        slot={slot} value={plan[slot]} places={places} onPlace={place => props.onPlace(slot, place)}
-        onMap={() => props.onMap(slot)} onClear={() => props.onClear(slot)} />)}
+        slot={slot} value={plan[slot]} places={places} onPlace={place => { if (slot === 'start') cancelLocationStart(); props.onPlace(slot, place) }}
+        onMap={() => { if (slot === 'start') cancelLocationStart(); props.onMap(slot) }} onClear={() => { if (slot === 'start') cancelLocationStart(); props.onClear(slot) }} />)}
       <button type="button" className="planner-icon planner-swap" aria-label="交換起點與終點" title="交換起點與終點"
-        disabled={!plan.start && !plan.end} onClick={props.onSwap}><ArrowDownUp size={19} aria-hidden="true" /></button>
+        disabled={!plan.start && !plan.end} onClick={() => { cancelLocationStart(); props.onSwap() }}><ArrowDownUp size={19} aria-hidden="true" /></button>
     </div>
+    <button type="button" className="button secondary" onClick={locatingStart ? cancelLocationStart : locateStart}>
+      <LocateFixed size={16} aria-hidden="true" />{locatingStart ? '取消設定定位起點' : '用我的位置當起點'}
+    </button>
+    {(locatingStart || startLocationNote) && <p className="planner-source-note" role="status">
+      {locatingStart ? location.message || '正在等候新的定位。也可在地圖上選起點。' : startLocationNote}
+    </p>}
     <label className="planner-preference">通行方式
       <select value={travelRole} onChange={event => props.onTravelRole(event.target.value as TravelRole)}>
         {Object.entries(travelRoles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -384,10 +429,10 @@ export default function PlannerPanel(props: Props) {
             <button type="button" className="button secondary" onClick={() => props.onReportLeg(leg, field)}>{measurementPrompts[field]}</button>
           </li>)}</ul>
         </details>}
-        <div className="planner-actions">
+        {!plan.start?.deviceLocation && !plan.end?.deviceLocation && <div className="planner-actions">
           <button type="button" className="button secondary" onClick={props.onCopy}><Copy size={16} aria-hidden="true" />分享</button>
           <button type="button" className="button secondary" onClick={props.onSave}><Bookmark size={16} aria-hidden="true" />收藏</button>
-        </div>
+        </div>}
         {props.shareMessage && <p className="planner-message" role="status">{props.shareMessage}</p>}
         {props.manualLink && <input className="copy-fallback" aria-label="路線分享連結" readOnly value={props.manualLink} onFocus={event => event.target.select()} />}
         <button type="button" className="button plain planner-draft-link" onClick={props.onDraft}>記錄沿途路況</button>
@@ -397,7 +442,7 @@ export default function PlannerPanel(props: Props) {
             {result.access.some(access => access.offsetM >= 2) && <p>
               {result.access.map((access, i) => access.offsetM >= 2 ? `${i ? '終點' : '起點'}離路線約 ${formatDistance(access.offsetM)}` : null).filter(Boolean).join('，')}。
             </p>}
-            <p>距離沿地圖上的道路計算。時間以每小時 {estimateSpeedKmh} 公里估算。路線會避開地圖標示的階梯和封閉路段。</p>
+            <p>距離從圖上的路網接入點起算。時間以 {estimateSpeedKmh} km/h 估算。已知禁止通行、階梯與封閉路段排除。未有通行標記的路段可參與試算，實際路況仍待確認。</p>
           </div>
         </details>
       </>}

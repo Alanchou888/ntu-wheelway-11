@@ -34,7 +34,7 @@ import { DeviceLocationSession } from './device-location'
 import PlannerDraftDialog from './PlannerDraftDialog'
 import { initialPlan, planEndpoint } from './planning-params'
 import type { EndpointSlot, PlanEndpoint, PlanRequest } from './planning-params'
-import { planRoutes } from './routing-plan'
+import { buildingRoadAccess, planRoutes } from './routing-plan'
 import type { PlannedLeg, PlannedRoute } from './routing-plan'
 import { inRoutingBounds, pilotRoutingBounds } from './routing-network'
 import { useRoutingNetwork } from './useRoutingNetwork'
@@ -224,7 +224,7 @@ export default function App() {
   const routes = useMemo(buildWalkedRoutes, [])
   const planning = state.screen === 'plan'
   const plan = state.plan ?? initialPlan
-  const routing = useRoutingNetwork(planning || communityOpen || communityPicking)
+  const routing = useRoutingNetwork(planning || !!selectedPlace || communityOpen || communityPicking)
   const communitySegments = useMemo(() => routes.flatMap(route => route.segments.map(segment => ({
     id: segment.id, name: segment.name, routeName: route.name, coordinate: lineMidpoint(segment.coordinates),
     coordinates: segment.approximate ? undefined : segment.coordinates, approximate: segment.approximate,
@@ -245,6 +245,7 @@ export default function App() {
   const plannedResult = useMemo(() => planning && routing.network && plan.start && plan.end
     ? planRoutes(routing.network, plan.start.coordinate, plan.end.coordinate, plan.preference, {
       walkedRoutes: routes, fieldPoints, reports: community.reports, reportSegments: communitySegments, now: community.now,
+      approximateStart: plan.start.deviceLocation,
     }) : undefined, [planning, routing.network, plan, routes, fieldPoints, community.reports, communitySegments, community.now])
   const plannedRoutes = plannedResult?.status === 'ok' ? plannedResult.routes : emptyPlans
   const planned = plannedRoutes.find(route => route.id === state.planChoice) ?? plannedRoutes[0]
@@ -370,7 +371,15 @@ export default function App() {
   const planFromPlace = (slot: EndpointSlot, place: CatalogPlace) => {
     const known = place.routePlaceId ? routes.flatMap(route => [route.originEntrance, route.destinationEntrance])
       .find(entrance => entrance.placeId === place.routePlaceId) : undefined
-    choosePlanEndpoint(slot, known ? planEndpoint(known.name, known.coordinate) : planEndpoint(place.name, place.coordinate))
+    if (known) {
+      choosePlanEndpoint(slot, planEndpoint(known.name, known.coordinate))
+      return
+    }
+    const access = place.category === 'building' && routing.network
+      ? buildingRoadAccess(routing.network, place.campusFootprint) : undefined
+    choosePlanEndpoint(slot, access
+      ? planEndpoint(`${place.name}（館外步道）`, access)
+      : planEndpoint(place.name, place.coordinate))
   }
   const selectPlannedRoute = (id: string) => {
     if (id === planned?.id) return
@@ -440,7 +449,7 @@ export default function App() {
     addFavorite({ ...saved, hash: publicHash({ ...state, screen: 'detail', routeId: selected.id, segmentId: '', placeId: undefined, category: undefined }) })
   }
   const savePlanned = () => {
-    if (!planned || !plan.start || !plan.end) return
+    if (!planned || !plan.start || !plan.end || plan.start.deviceLocation || plan.end.deviceLocation) return
     addFavorite({ key: planned.id, name: `${plan.start.name} → ${plan.end.name}`, hash: plannedHash,
       savedAt: new Date().toISOString(), mode: 'demo', origin: state.origin })
   }
@@ -711,6 +720,7 @@ export default function App() {
               travelRole={travelRole} onTravelRole={role => { setTravelRole(role); writeTravelRole(role) }}
               network={routing.network} networkError={routing.error} places={catalog?.places ?? []} reportsNote={planReportNote}
               shareMessage={copyMessage || favoriteMessage} manualLink={copyFallback ? routeLink : undefined}
+              onDeviceStart={coordinate => choosePlanEndpoint('start', { ...planEndpoint('我的位置', coordinate), deviceLocation: true })}
               onPlace={planFromPlace} onMap={beginPlannerPick} onClear={choosePlanEndpoint}
               onSwap={() => changePlan({ ...plan, start: plan.end, end: plan.start })}
               onPreference={preference => changePlan({ ...plan, preference })}

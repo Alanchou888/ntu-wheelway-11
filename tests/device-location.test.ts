@@ -21,7 +21,7 @@ describe('device positioning requires an explicit action',()=>{
   it('requests fresh high-accuracy readings only after start',()=>{
     const session=new DeviceLocationSession(provider,true,()=>now);session.start()
     expect(session.snapshot().status).toBe('requesting')
-    expect(provider.watchPosition).toHaveBeenCalledWith(expect.any(Function),expect.any(Function),{enableHighAccuracy:true,maximumAge:5000,timeout:12000})
+    expect(provider.watchPosition).toHaveBeenCalledWith(expect.any(Function),expect.any(Function),{enableHighAccuracy:true,maximumAge:0,timeout:12000})
     success[0](fix());expect(session.snapshot().fix?.coordinate).toEqual([121.538,25.017]);expect(isLiveLocation(session.snapshot())).toBe(true)
   })
   it('rejects unsupported or insecure contexts without starting a watch',()=>{
@@ -64,7 +64,7 @@ describe('position quality and recovery',()=>{
     const session=new DeviceLocationSession(provider,true,()=>now);session.start();failure[0]({code} as GeolocationPositionError)
     expect(session.snapshot().status).toBe('requesting')
     expect(provider.clearWatch).toHaveBeenCalledWith(0)
-    expect(provider.watchPosition).toHaveBeenLastCalledWith(expect.any(Function),expect.any(Function),{enableHighAccuracy:false,maximumAge:LOCATION_FRESH_MS,timeout:20_000})
+    expect(provider.watchPosition).toHaveBeenLastCalledWith(expect.any(Function),expect.any(Function),{enableHighAccuracy:false,maximumAge:0,timeout:20_000})
     success[0](fix({longitude:122}))
     expect(session.snapshot().fix).toBeNull()
     success[1](fix({accuracy:340}))
@@ -82,6 +82,16 @@ describe('position quality and recovery',()=>{
   })
   it('retains an explicitly stale last position after temporary signal failure',()=>{
     const session=new DeviceLocationSession(provider,true,()=>now);session.start();success[0](fix());failure[0]({code:2} as GeolocationPositionError);expect(session.snapshot().fix).not.toBeNull();expect(isLiveLocation(session.snapshot())).toBe(false)
+  })
+  it('ignores stale data while waiting for a new fix',()=>{
+    const session=new DeviceLocationSession(provider,true,()=>now);session.startTrip()
+    success[0](fix({},now-45_000))
+    expect(session.snapshot()).toMatchObject({status:'requesting',fix:null})
+    expect(provider.clearWatch).not.toHaveBeenCalled()
+    success[0](fix())
+    session.startTrip()
+    expect(provider.watchPosition).toHaveBeenCalledTimes(1)
+    expect(isLiveLocation(session.snapshot())).toBe(true)
   })
   it('marks old readings as stale and refuses to follow them',()=>{
     const session=new DeviceLocationSession(provider,true,()=>now);session.start();success[0](fix());session.setFollowing(false);now+=LOCATION_FRESH_MS+1;session.tick();session.setFollowing(true);expect(isLiveLocation(session.snapshot())).toBe(false);expect(session.snapshot().following).toBe(false)

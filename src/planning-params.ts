@@ -8,7 +8,7 @@ export const planningPreferences = {
 export type PlanningPreference = keyof typeof planningPreferences
 export type EndpointSlot = 'start' | 'end'
 
-export interface PlanEndpoint { name: string; coordinate: Coordinate }
+export interface PlanEndpoint { name: string; coordinate: Coordinate; deviceLocation?: true }
 export interface PlanRequest {
   start?: PlanEndpoint
   end?: PlanEndpoint
@@ -26,7 +26,7 @@ export function planEndpoint(name: string, coordinate: Coordinate): PlanEndpoint
 
 export function writePlanParams(params: URLSearchParams, plan: PlanRequest, choice?: string) {
   for (const [key, endpoint] of [['a', plan.start], ['b', plan.end]] as const) {
-    if (!endpoint) continue
+    if (!endpoint || endpoint.deviceLocation) continue
     params.set(key, endpoint.coordinate.join(','))
     params.set(`${key}Name`, endpoint.name)
   }
