@@ -59,36 +59,51 @@ export class DeviceLocationSession {
     this.cancel()
     if (!this.secure) { this.update({ status: 'error', fix: null, following: false, message: '定位需要安全連線，請使用正式網站的 HTTPS 網址。' }); return }
     if (!this.provider) { this.update({ status: 'error', fix: null, following: false, message: '目前瀏覽器未提供定位，請用手機 Chrome 或 Safari 開啟網站。' }); return }
-    const generation = this.generation
     this.update({ status: 'requesting', following: true, message: '請在瀏覽器提示中允許位置存取。', focusRequest: this.value.focusRequest + 1 })
+    this.watch(this.provider, keepWatching, true)
+  }
+  private watch(provider: Provider, keepWatching: boolean, highAccuracy: boolean) {
+    const generation = this.generation
+    let receivedFix = false
     const fail = (message: string, denied = false) => {
       if (generation !== this.generation) return
       this.cancel()
       this.update({ status: 'error', following: false, ...(denied ? { fix: null } : {}), message })
     }
     try {
-      const id = this.provider.watchPosition(position => {
+      const id = provider.watchPosition(position => {
         if (generation !== this.generation) return
         try {
           const fix = parseDeviceFix(position, this.clock())
           if (this.value.fix && fix.timestamp < this.value.fix.timestamp) return
+          receivedFix = true
           this.update({ status: 'tracking', fix, message: '' })
         } catch (error) { fail(error instanceof Error ? error.message : '裝置位置無法使用。') }
       }, error => {
+        if (generation !== this.generation) return
+        const temporary = error.code === 2 || error.code === 3
+        if (temporary && highAccuracy && !receivedFix) {
+          this.cancel()
+          this.update({ status: 'requesting', message: '正在改用裝置的約略定位。取得位置後，地圖會顯示誤差範圍。' })
+          this.watch(provider, keepWatching, false)
+          return
+        }
         const messages: Record<number, string> = {
-          1: '定位權限未開啟。可在瀏覽器網站設定允許位置後重試，或用手機 Chrome、Safari 開啟。',
-          2: '目前找不到裝置位置。請確認系統定位已開啟，移到訊號較好的位置後再試。',
-          3: '取得位置逾時。請確認系統定位與訊號，再按重新定位。',
+          1: '定位權限未開啟。請允許瀏覽器存取位置，也檢查裝置的定位服務是否已為該瀏覽器開啟。',
+          2: '裝置目前無法提供位置。請確認系統定位與 Wi-Fi 已開啟，再按重新定位。',
+          3: '取得位置逾時。請確認系統定位與網路已開啟，再按重新定位。',
         }
         const message = messages[error.code] ?? '定位暫時無法使用，請稍後重試。'
-        if (keepWatching && (error.code === 2 || error.code === 3)) {
-          this.update({ status: 'error', message })
-        } else fail(message, error.code === 1)
-      }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 12_000 })
+        if (keepWatching && temporary) this.update({ status: 'error', message })
+        else fail(message, error.code === 1)
+      }, highAccuracy
+        ? { enableHighAccuracy: true, maximumAge: 5000, timeout: 12_000 }
+        : { enableHighAccuracy: false, maximumAge: LOCATION_FRESH_MS, timeout: 20_000 })
       if (generation === this.generation) this.watchId = id
-      else this.provider.clearWatch(id)
+      else provider.clearWatch(id)
     } catch { fail('瀏覽器無法啟動定位，請檢查位置權限，或用手機 Chrome、Safari 開啟。', true) }
   }
+
   stop = () => {
     this.cancel()
     this.update({ status: 'off', fix: null, following: false, message: '定位已停止，本頁的位置已清除。' })

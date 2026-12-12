@@ -73,3 +73,9 @@
 .street-coverage-key { list-style: none; padding: 0; margin: 4px 0; }
 .street-coverage-key li { display: flex; align-items: center; gap: 8px; }
 .street-coverage-key i { width: 22px; border-top-width: 3px; }
+
+.nearby-photo { margin: 0; }
+.nearby-photo img { display: block; width: 100%; border-radius: 8px; margin-bottom: 6px; }
+.review-photo-link { display: flex; gap: 12px; align-items: center; text-align: left; width: 100%; padding: 10px; border-radius: 10px; background: #f4f8fc; border: 1px solid #c7d7e7; margin-bottom: 10px; font-size: .9rem; }
+.review-photo-link img { width: 30%; border-radius: 6px; }
+.review-photo-link strong { display: block; color: #174f99; text-decoration: underline; }

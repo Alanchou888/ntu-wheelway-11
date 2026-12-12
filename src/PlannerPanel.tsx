@@ -19,7 +19,8 @@ import { GradeReading } from './SlopeReference'
 import { travelRoles } from './slope-reference'
 import type { TravelRole } from './slope-reference'
 import { conditionHint, materialHint, widthHint } from './travel-condition-hints'
-import { inStreetReviewArea } from './street-evidence'
+import type { StreetReviewPoint } from './street-evidence'
+import { routePhotoPoints, nearbyPhoto, inStreetReviewArea } from './street-evidence'
 import { legPavement, routePavement, routeWidthExample } from './route-showcase'
 import { campusRoadwayWidth, nearbyOutdoorMeasurement } from './campus-path-evidence'
 import { matchPavementFrames, pavementFrames } from './route-street-pavement'
@@ -208,6 +209,7 @@ interface Props {
   onBack: () => void; onCopy: () => void; onSave: () => void; onReport: (segmentId: string) => void
   onReportLeg: (leg: PlannedLeg, field?: RequestedMeasurement) => void
   onStreetReview: (leg: PlannedLeg) => void
+  onPhoto: (route: PlannedRoute, point: StreetReviewPoint) => void
   onRouteEvidence: (route: PlannedRoute) => void
   onRetry: () => void; onDraft: () => void
   locationSession: DeviceLocationSession
@@ -237,6 +239,7 @@ export default function PlannerPanel(props: Props) {
   const { slope: fieldSlope, width: fieldWidth } = useMemo(() => nearbyOutdoorMeasurement(selected?.fieldPointIds ?? []), [selected])
   const hasCampusStreetReview = selected?.coordinates.some(inStreetReviewArea)
   const { index: streetIndex, failed: streetFailed } = useStreetReviewIndex(!!hasCampusStreetReview)
+  const photos = useMemo(() => routePhotoPoints(streetIndex?.points ?? [], selected?.coordinates ?? []), [streetIndex, selected])
   const frames = useMemo(() => streetIndex ? pavementFrames(streetIndex) : [], [streetIndex])
   const street = useMemo(() => matchPavementFrames(selected?.legs ?? [], frames), [selected, frames])
   const pavement = useMemo(() => selected ? routePavement(selected, street) : undefined, [selected, street])
@@ -300,6 +303,13 @@ export default function PlannerPanel(props: Props) {
           <RouteCards routes={result.routes} selected={selected} onChoose={props.onCandidate} />
         </>}
         <h2>沿途路況</h2>
+        {photos.map(point => {
+          const photo = nearbyPhoto(point)!
+          return <button type="button" className="review-photo-link" key={point.id} onClick={() => props.onPhoto(selected, point)}>
+            <img src={`/field/${photo.frame}.jpg`} alt="" />
+            <span><strong>{photo.name}附近照片</strong>{photo.description}</span>
+          </button>
+        })}
         {selected.reports.length>0 && <ul className="planner-reports" aria-label="沿途近期路況">
           {selected.reports.slice(0,3).map(report=><li key={report.id}><button type="button" onClick={()=>props.onReport(report.segmentId)}>
             <strong>{reportSummary(report)}</strong><span>{report.message}</span>

@@ -1,3 +1,4 @@
+import { NearbyPhoto } from './StreetMapPanel'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
 import { Camera, ExternalLink, MessageSquare, X } from 'lucide-react'
@@ -269,6 +270,7 @@ export default function StreetReviewDialog({focus: initialFocus,tasks,source,onC
             onChange={event=>{setQuery(event.target.value);setSelected(undefined);setLimit(24)}} /></label></div>
           {selected&&<div className="street-review-detail"><h2 tabIndex={-1} ref={detailTitle}>{selected.name||selected.id}</h2>
             <p>{[kinds[selected.kind][0],selected.position,selected.date,selected.platform].filter(Boolean).join(' · ')}</p>
+            <NearbyPhoto point={selected} />
             {status&&<p><strong>{status}</strong></p>}
             {field ? <>
               <p>{field.note}</p>

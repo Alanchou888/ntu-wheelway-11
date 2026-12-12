@@ -4,7 +4,17 @@
 
 公開測試網址：https://ntu-wheelway-11.hsb7023.chatgpt.site/
 
-Public GitHub repo：https://github.com/Alanchou888/ntu-wheelway-11
+GitHub：https://github.com/Alanchou888/ntu-wheelway-11
+
+## 最新更新 · v2.5.2-field-review
+
+**2026-12-07｜現勘照片與定位修正**
+
+- **看現勘照片**。下載並開啟[團隊影像索引](docs/field-review/index.html)，可以依影片和秒數查看 **449 張影片截圖**及 **11 張現勘照片**。公開版採用路面裁切圖。街景參考連回原平台。 [逐張照片索引](docs/field-review/frame-matches.csv)
+- **查待補點**。在「幫忙補路況」選擇「優先補照」，可從地圖查看 **111 個 PDF 點位**（主線 82 點、支線 29 點）。N1531 和 N2418 有近旁照片，兩處的目標路面仍待確認。目前確認對點為 0 筆。 [111 點查核表](docs/field-review/point-review.csv)
+- **定位重試**。首次精確定位逾時或無法取得位置時，會改用裝置的約略定位重試一次，並在成功後顯示誤差範圍。若定位權限被拒絕，介面會提示檢查系統及瀏覽器設定。
+
+逐點複核時，請以固定地標、道路側別和畫面實際拍到的路面為依據。入口階差與街旁動線分開記錄，坡角須現地量測。 [團隊交接說明](docs/field-review-2026-12-07.md) · [影像比對程式](docs/geometric-review.py) · [版本紀錄](https://github.com/hushushus360/ntu-wheelway-field-review/releases/tag/v2.5.2-field-review)
 
 ## 目前的 MVP
 

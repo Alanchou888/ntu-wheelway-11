@@ -83,12 +83,30 @@ export function routeStreetFrames(points: StreetReviewPoint[], coordinates: Coor
   return unique.length > 1 ? unique : closest ? [closest] : []
 }
 
+// Only manually identified surroundings. Do not use these crops for routing costs.
+const nearbyPhotos = new Map([
+  ['N1531', { frame: '027-0004', name: '椰林大道西側', description: '轉角處可見路緣與鋪磚步道。' }],
+  ['N2418', { frame: '019', name: '醉月湖西側', description: '草坪旁的鋪磚步道有明顯接縫。' }],
+])
+
+export function nearbyPhoto(point: StreetReviewPoint) {
+  return nearbyPhotos.get(point.id)
+}
+
+export function routePhotoPoints(points: StreetReviewPoint[], coordinates: Coordinate[]) {
+  if (!coordinates.length) return []
+  return points.filter(point => nearbyPhoto(point) &&
+    (coordinates.length === 1 ? distance(point.coordinate, coordinates[0]) <= 240
+      : distanceToLineM(point.coordinate, coordinates) <= 12))
+}
+
 export function streetMapPoints(points: StreetReviewPoint[], coordinates: Coordinate[]) {
   if (coordinates.length === 0) return []
   const seen = new Set<string>()
+  const photos = routePhotoPoints(points, coordinates)
   const withLinks = points.filter(point => ['camera', 'near', 'issue', 'local'].includes(point.kind) && point.links.length)
   if (coordinates.length === 1) {
-    return withLinks.map(point => ({ point, distanceM: distance(point.coordinate, coordinates[0]) }))
+    return [...photos, ...withLinks].map(point => ({ point, distanceM: distance(point.coordinate, coordinates[0]) }))
       .filter(item => item.distanceM <= 240).sort((a, b) => a.distanceM - b.distanceM)
       .map(item => item.point).filter(point => {
         const key = point.links.map(mapillaryKey).find(Boolean) ?? point.links[0]
@@ -103,7 +121,7 @@ export function streetMapPoints(points: StreetReviewPoint[], coordinates: Coordi
     .map(point => ({ point, ...projectOntoLine(point.coordinate, coordinates) }))
     .filter(item => item.offsetM <= 12).sort((a, b) => a.offsetM - b.offsetM)
     .slice(0, 6).map(item => item.point)
-  return [...candidates, ...frames].filter(point => {
+  return [...photos, ...candidates, ...frames].filter(point => {
     const key = point.links.map(mapillaryKey).find(Boolean) ?? point.links[0]
     if (seen.has(key)) return false
     seen.add(key)

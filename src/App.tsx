@@ -456,7 +456,7 @@ export default function App() {
       requestAnimationFrame(() => panelRef.current?.querySelector<HTMLButtonElement>('.sheet-collapsed .tour-play')?.focus({ preventScroll: true }))
     }
   }
-  const openStreetReview = (focus?: StreetReviewFocus, tasks = false) => {
+  const openStreetReview = (focus?: StreetReviewFocus, tasks = false, point?: StreetReviewPoint) => {
     tour.pause()
     const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
     if (tasks) {
@@ -469,7 +469,7 @@ export default function App() {
     setCommunityPicking(false)
     streetMapOrigin.current = { size: mapScreen ? sheetSize : 'map', trigger }
     setStreetCenter(undefined)
-    setStreetMap({ focus })
+    setStreetMap({ focus, point })
     setSheetSize('half')
     requestAnimationFrame(() => document.getElementById('street-map-heading')?.focus({ preventScroll: true }))
   }
@@ -720,6 +720,7 @@ export default function App() {
                 if (mobile && sheetSize === 'full') setSheetSize('half')
               }}
               onBack={showDirections} onCopy={copyLink} onSave={savePlanned} onReport={openCommunity} onReportLeg={openPlannedReport} onRetry={routing.retry}
+              onPhoto={(route, point) => openStreetReview({ name: '沿途街景', coordinates: route.coordinates }, false, point)}
               onStreetReview={leg => openStreetReview({ name: leg.name, coordinates: leg.coordinates })}
               onRouteEvidence={route => openStreetReview({ name: '沿途街景', coordinates: route.coordinates })}
               onDraft={() => { tour.pause(); setDraftCoordinate(undefined); setDraftRoute(planned) }}

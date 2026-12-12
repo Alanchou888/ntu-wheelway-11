@@ -60,9 +60,22 @@ describe('position quality and recovery',()=>{
     expect(provider.clearWatch).toHaveBeenCalledWith(0)
     expect(session.snapshot().fix).toBeNull()
   })
-  it.each([1,2,3])('handles error code %i without automatic permission requests',code=>{
+  it.each([2,3])('retries an initial positioning error %i with approximate accuracy',code=>{
     const session=new DeviceLocationSession(provider,true,()=>now);session.start();failure[0]({code} as GeolocationPositionError)
-    expect(session.snapshot().status).toBe('error');expect(session.snapshot().following).toBe(false);expect(session.snapshot().message.length).toBeGreaterThan(10);expect(provider.clearWatch).toHaveBeenCalledWith(0);expect(provider.watchPosition).toHaveBeenCalledTimes(1)
+    expect(session.snapshot().status).toBe('requesting')
+    expect(provider.clearWatch).toHaveBeenCalledWith(0)
+    expect(provider.watchPosition).toHaveBeenLastCalledWith(expect.any(Function),expect.any(Function),{enableHighAccuracy:false,maximumAge:LOCATION_FRESH_MS,timeout:20_000})
+    success[0](fix({longitude:122}))
+    expect(session.snapshot().fix).toBeNull()
+    success[1](fix({accuracy:340}))
+    expect(session.snapshot()).toMatchObject({status:'tracking',following:true,fix:{accuracyM:340}})
+  })
+  it('only tries approximate positioning once and keeps permission denial terminal',()=>{
+    const session=new DeviceLocationSession(provider,true,()=>now);session.start()
+    failure[0]({code:3} as GeolocationPositionError);failure[1]({code:3} as GeolocationPositionError)
+    expect(session.snapshot().status).toBe('error');expect(provider.watchPosition).toHaveBeenCalledTimes(2)
+    session.start();failure[2]({code:1} as GeolocationPositionError)
+    expect(session.snapshot().status).toBe('error');expect(provider.watchPosition).toHaveBeenCalledTimes(3)
   })
   it('clears prior location when permission is revoked',()=>{
     const session=new DeviceLocationSession(provider,true,()=>now);session.start();success[0](fix());failure[0]({code:1} as GeolocationPositionError);expect(session.snapshot().fix).toBeNull()

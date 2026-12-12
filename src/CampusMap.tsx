@@ -141,6 +141,12 @@ export default function CampusMap(props: Props) {
     const map=mapRef.current, current=locationActions.current.state
     if(!map||!current.fix||!isLiveLocation(current))return
     const padding=visiblePadding()
+    if (resetZoom && padding.usable && current.fix.accuracyM > 100) {
+      map.fitBounds(L.latLng(latlng(current.fix.coordinate)).toBounds(current.fix.accuracyM * 2), {
+        maxZoom: 17, paddingTopLeft: padding.topLeft, paddingBottomRight: padding.bottomRight, animate: false,
+      })
+      return
+    }
     if(resetZoom && actions.current.trip && padding.usable) {
       const zoom = 19
       const point = map.project(latlng(current.fix.coordinate), zoom)
