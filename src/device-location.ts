@@ -52,7 +52,10 @@ export class DeviceLocationSession {
     this.watchId = null
   }
   start = () => this.begin(false)
-  startTrip = () => this.begin(true)
+  startTrip = () => {
+    if (this.watchId !== null && isLiveLocation({ ...this.value, now: this.clock() })) this.setFollowing(true)
+    else this.begin(true)
+  }
   private begin(keepWatching: boolean) {
     this.cancel()
     if (!this.secure) { this.update({ status: 'error', fix: null, following: false, message: '定位需要安全連線，請使用正式網站的 HTTPS 網址。' }); return }
@@ -71,12 +74,17 @@ export class DeviceLocationSession {
     try {
       const id = provider.watchPosition(position => {
         if (generation !== this.generation) return
+        const now = this.clock()
+        if (this.value.fix && position.timestamp < this.value.fix.timestamp) return
         try {
-          const fix = parseDeviceFix(position, this.clock())
-          if (this.value.fix && fix.timestamp < this.value.fix.timestamp) return
+          const fix = parseDeviceFix(position, now)
           receivedFix = true
           this.update({ status: 'tracking', fix, message: '' })
-        } catch (error) { fail(error instanceof Error ? error.message : '裝置位置無法使用。') }
+        } catch {
+          if (!isLiveLocation({ ...this.value, now })) this.update({
+            status: 'requesting', message: '收到的定位資料過舊或無法使用，正在等候新位置。',
+          })
+        }
       }, error => {
         if (generation !== this.generation) return
         const temporary = error.code === 2 || error.code === 3
@@ -92,11 +100,14 @@ export class DeviceLocationSession {
           3: '取得位置逾時。請確認系統定位與網路已開啟，再按重新定位。',
         }
         const message = messages[error.code] ?? '定位暫時無法使用，請稍後重試。'
-        if (keepWatching && temporary) this.update({ status: 'error', message })
+        if (temporary && (receivedFix || keepWatching)) this.update({
+          status: receivedFix ? 'requesting' : 'error',
+          message: receivedFix ? '定位訊號暫時中斷，正在等候新位置。' : message,
+        })
         else fail(message, error.code === 1)
       }, highAccuracy
-        ? { enableHighAccuracy: true, maximumAge: 5000, timeout: 12_000 }
-        : { enableHighAccuracy: false, maximumAge: LOCATION_FRESH_MS, timeout: 20_000 })
+        ? { enableHighAccuracy: true, maximumAge: 0, timeout: 12_000 }
+        : { enableHighAccuracy: false, maximumAge: 0, timeout: 20_000 })
       if (generation === this.generation) this.watchId = id
       else provider.clearWatch(id)
     } catch { fail('瀏覽器無法啟動定位，請檢查位置權限，或用手機 Chrome、Safari 開啟。', true) }
@@ -107,7 +118,7 @@ export class DeviceLocationSession {
     this.update({ status: 'off', fix: null, following: false, message: '定位已停止，本頁的位置已清除。' })
   }
   pause = () => {
-    if (this.value.status !== 'tracking' && this.value.status !== 'requesting') return
+    if (this.watchId === null && this.value.status !== 'requesting') return
     this.cancel()
     this.update({ status: 'paused', following: false, message: '已暫停取得位置。回到頁面後可按「繼續定位」。' })
   }

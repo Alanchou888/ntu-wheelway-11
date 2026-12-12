@@ -52,7 +52,7 @@ export default function TripNavigation({ route, session, destination, onTripChan
   const nextCondition = progress?.next && routeLegCondition(progress.next)
   const condition = currentCondition ?? nextCondition
   const needsRetry = location.status === 'paused' || location.status === 'error' || location.status === 'off'
-  const message = location.status === 'requesting' ? '請允許手機定位，正在取得位置。'
+  const message = location.status === 'requesting' ? location.message || '正在取得裝置位置。'
     : needsRetry ? location.message || '定位已停止，請重新開啟。'
     : !live ? '等待新的定位訊號。'
     : !progress?.accurate ? '定位誤差較大，請先比對地標。'

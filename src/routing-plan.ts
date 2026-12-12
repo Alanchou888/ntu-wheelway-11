@@ -8,21 +8,13 @@ import { distance } from './routes'
 import type { PlanningPreference } from './planning-params'
 import { inRoutingBounds, roadName } from './routing-network'
 import type { RoadWay, RoutingNetwork } from './routing-network'
-import type { Coordinate, Route } from './types'
+import type { CatalogPlace, Coordinate, Route } from './types'
 
 export const maxSnapM = 40
 export const estimateSpeedKmh = 3
 const maxSharedRatio = 0.84
 const roughSurfaces = new Set(['unpaved', 'gravel', 'fine_gravel', 'cobblestone', 'sett', 'dirt', 'earth', 'ground', 'grass', 'sand', 'mud', 'woodchips', 'grass_paver'])
 const roughSmoothness = new Set(['intermediate', 'bad', 'very_bad', 'horrible', 'very_horrible', 'impassable'])
-
-// 現場回報確認館舍間與兩側的通道不可通行。舟山路和保健中心旁的外側道路仍可供路網計算。
-const closedCampusWays = new Set([
-  255814418,  // 航空測量館西側通道
-  1491233033, // 航空測量館與林產館之間
-  1491233034, // 林產館北側通道
-  1491233035, // 林產館東側通道
-])
 
 export interface RoutingWeights {
   grade: number; ramp: number; rough: number; narrow: number
@@ -90,14 +82,17 @@ function project(point: Coordinate, a: Coordinate, b: Coordinate) {
 function roadEdges(network: RoutingNetwork, context: PlanningContext) {
   const segments = new Map(context.reportSegments?.map(segment => [segment.id, segment]))
   const active = (context.reports ?? []).filter(report => reportState(report, context.now).kind === 'active')
+  const blocked = (context.walkedRoutes ?? []).flatMap(route => route.segments.filter(segment =>
+    !segment.approximate && (segment.status === 'blocked' ||
+      segment.status === 'verified' && (segment.closed === true || segment.hasStairs === true))))
   const edges: Edge[] = []
   for (const way of network.ways) {
-    if (closedCampusWays.has(way.osmId)) continue
+    if (way.highway === 'steps' || way.wheelchair === 'no' || way.smoothness === 'impassable') continue
     for (let index = 1; index < way.nodes.length; index++) {
       const from = way.nodes[index - 1], to = way.nodes[index]
       const line: [Coordinate, Coordinate] = [network.nodes[from], network.nodes[to]]
       const distanceM = distance(...line)
-      if (distanceM < .05) continue
+      if (distanceM < .05 || !way.separateLevel && blocked.some(segment => isSharedLine(...line, segment.coordinates))) continue
       const id = edges.length
       const reports = way.separateLevel ? [] : active.filter(report => {
         const source = segments.get(report.segmentId)
@@ -115,6 +110,34 @@ function roadEdges(network: RoutingNetwork, context: PlanningContext) {
     }
   }
   return edges
+}
+
+/** Use an outdoor road alongside a building footprint when its entrance is unknown. */
+export function buildingRoadAccess(network: RoutingNetwork, footprint: CatalogPlace['campusFootprint']): Coordinate | undefined {
+  if (!footprint) return
+  const boundaries = footprint.coordinates.map(polygon => polygon[0]).filter(Boolean) as Coordinate[][]
+  const points = boundaries.flat()
+  if (!points.length) return
+  const west = Math.min(...points.map(point => point[0])) - .0005
+  const east = Math.max(...points.map(point => point[0])) + .0005
+  const south = Math.min(...points.map(point => point[1])) - .0005
+  const north = Math.max(...points.map(point => point[1])) + .0005
+  let best: { coordinate: Coordinate; offsetM: number } | undefined
+  for (const edge of roadEdges(network, {})) {
+    const [a, b] = edge.line
+    if (edge.way.separateLevel || Math.max(a[0], b[0]) < west || Math.min(a[0], b[0]) > east ||
+        Math.max(a[1], b[1]) < south || Math.min(a[1], b[1]) > north) continue
+    for (const boundary of boundaries) {
+      for (let i = 1; i < boundary.length; i++) {
+        const start = boundary[i - 1], end = boundary[i]
+        for (const match of [project(start, a, b), project(end, a, b),
+          ...[a, b].map(coordinate => ({ coordinate, offsetM: project(coordinate, start, end).offsetM }))]) {
+          if (match.offsetM <= maxSnapM && match.offsetM < (best?.offsetM ?? Infinity)) best = match
+        }
+      }
+    }
+  }
+  return best?.coordinate
 }
 
 function nearbyAccesses(point: Coordinate, edges: Edge[], component?: (node: number) => number) {
