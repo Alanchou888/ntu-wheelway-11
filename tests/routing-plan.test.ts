@@ -2,13 +2,13 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { normalizeRoutingNetwork } from '../scripts/refresh-routing.mjs'
 import type { CommunityReport } from '../src/community-model'
-import { planEndpoint } from '../src/planning-params'
+import { planEndpoint, writePlanParams } from '../src/planning-params'
 import { publicHash } from '../src/public-navigation'
 import { fromHash } from '../src/routes'
 import { parseRoutingNetwork } from '../src/routing-network'
 import { parseTaipeiPlaces } from '../src/places'
 import type { RoadWay, RoutingNetwork } from '../src/routing-network'
-import { planRoutes } from '../src/routing-plan'
+import { buildingRoadAccess, planRoutes } from '../src/routing-plan'
 import type { PlannedLeg } from '../src/routing-plan'
 import { routeMeasurementRequests } from '../src/route-measurement-requests'
 import { legShowcase, routePavement } from '../src/route-showcase'
@@ -65,6 +65,36 @@ function report(patch: Partial<CommunityReport> = {}): CommunityReport {
 }
 
 describe('outdoor routing', () => {
+  it('uses a point alongside a large building footprint as an outdoor approach', () => {
+    const footprint = { type: 'MultiPolygon' as const, coordinates: [[[
+      [121.5371, 25.01805], [121.5375, 25.01805], [121.5375, 25.0192],
+      [121.5371, 25.0192], [121.5371, 25.01805],
+    ]]] }
+    const access = buildingRoadAccess(network([road(2, [0, 1, 2])]), footprint)
+    expect(access?.[1]).toBeCloseTo(25.018, 6)
+    expect(planRoutes(network([road(2, [0, 1, 2])]), a, access!, 'comfort').status).toBe('ok')
+  })
+
+  it('allows roads with unknown conditions and excludes explicitly blocked field segments', () => {
+    const graph = network([road(1, [0, 1, 2]), road(2, [0, 3, 2])])
+    const old = buildWalkedRoutes()[0]
+    const context = { walkedRoutes: [{ ...old, segments: [{
+      ...old.segments[0], status: 'blocked' as const, approximate: false, coordinates: [a, junction, b],
+    }] }] }
+    const result = planRoutes(graph, a, b, 'short', context)
+    expect(result.status).toBe('ok')
+    if (result.status === 'ok') expect(result.routes[0].legs.every(leg => leg.way.osmId === 2)).toBe(true)
+  })
+
+  it('keeps the device-derived starting position out of shared plans', () => {
+    const params = new URLSearchParams()
+    writePlanParams(params, { start: { ...planEndpoint('我的位置', a), deviceLocation: true },
+      end: planEndpoint('系館', b), preference: 'comfort' })
+    expect(params.has('a')).toBe(false)
+    expect(params.has('aName')).toBe(false)
+    expect(params.get('b')).toBe(b.join(','))
+  })
+
   it('orders street previews by travel direction and excludes points off the chosen route', () => {
     const point = (id: string, coordinate: Coordinate): StreetReviewPoint => ({
       id, coordinate, kind: 'camera', name: id, table: 'photos-6', row: 1,
@@ -256,23 +286,6 @@ describe('outdoor routing', () => {
       }
     }
     expect(planRoutes(data, [121.539607, 25.016868], [121.53831, 25.017867], 'comfort').status).toBe('ok')
-  })
-
-  it('routes between Zhoushan Road guard booth and the library plaza around the closed building passage', () => {
-    const data = parseRoutingNetwork(JSON.parse(readFileSync('public/data/routing-network.json', 'utf8')))
-    const [out] = buildWalkedRoutes()
-    const guard: Coordinate = [121.5375935, 25.0155599]
-    const plaza = out.originEntrance.coordinate
-    const closed = [255814418, 1491233033, 1491233034, 1491233035]
-    for (const [start, end] of [[guard, plaza], [plaza, guard]]) {
-      for (const preference of ['short', 'gentle', 'comfort'] as const) {
-        const result = planRoutes(data, start, end, preference)
-        if (result.status !== 'ok') throw new Error(result.status)
-        for (const candidate of result.routes) {
-          expect(candidate.legs.every(leg => !closed.includes(leg.way.osmId))).toBe(true)
-        }
-      }
-    }
   })
 })
 
