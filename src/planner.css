@@ -132,6 +132,8 @@
 .planner-condition-distance, .planner-condition-source { color: #435a73; font-size: 12px; }
 .planner-condition-readings { display: flex; flex-wrap: wrap; gap: 3px 8px; }
 .planner-condition-reading { font-size: 12px; }
+.planner-travel-hint { display: block; color: var(--muted); font-size: 12px; font-weight: 500; line-height: 1.45; margin-top: 3px; }
+.planner-evidence-link { display: block; min-height: 44px; color: #205db6; text-align: left; text-decoration: underline; }
 .planner-condition-reading small { margin-inline-start: 3px; color: #554274; padding: 1px 4px; background: #f0eaf8; border-radius: 4px; font-size: 11px; }
 .planner-condition-source { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 5px 9px; background: none; border: 0; border-top: 1px solid #dce5ed; text-align: left; cursor: pointer; }
 .planner-details { margin-top: 8px; border-top: 1px solid #dce5ed; }

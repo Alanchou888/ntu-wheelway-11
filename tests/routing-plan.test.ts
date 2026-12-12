@@ -11,7 +11,9 @@ import type { RoadWay, RoutingNetwork } from '../src/routing-network'
 import { buildingRoadAccess, planRoutes } from '../src/routing-plan'
 import type { PlannedLeg } from '../src/routing-plan'
 import { routeMeasurementRequests } from '../src/route-measurement-requests'
-import { legShowcase, routePavement } from '../src/route-showcase'
+import { legPavement, routePavement, routeWidthExample } from '../src/route-showcase'
+import { campusPathObservation, campusRoadwayWidth, nearbyOutdoorMeasurement } from '../src/campus-path-evidence'
+import { conditionHint, materialHint, widthHint } from '../src/travel-condition-hints'
 import { matchPavementFrames, pavementFrames } from '../src/route-street-pavement'
 import type { StreetReviewPoint } from '../src/street-evidence'
 import { routeStreetFrames } from '../src/street-evidence'
@@ -105,21 +107,61 @@ describe('outdoor routing', () => {
     expect(routeStreetFrames(cameras, [b, junction, a]).map(frame => frame.key)).toEqual(['100001', '100002'])
   })
 
-  it('summarizes campus pavement without promoting examples to network tags', () => {
+  it('keeps campus pavement evidence separate from route geometry, widths and grades', () => {
     const demo = planRoutes(network([road(2, [0, 2])]), a, b, 'comfort')
     if (demo.status !== 'ok') throw new Error(demo.status)
     expect(routePavement(demo.routes[0])).toEqual({
-      materials: '', condition: '', exampleMaterials: expect.any(String), exampleCondition: expect.any(String),
+      mappedMaterials: '', localMaterials: '', mappedCondition: '', localConditions: [],
     })
-    expect(legShowcase(demo.routes[0].legs[0], '地磚')?.surface).toBe('地磚')
-    expect(demo.routes[0].legs[0].way.surface).toBeNull()
-    expect(demo.routes[0].roughM).toBe(0)
+    const leg = demo.routes[0].legs[0]
+    expect(legPavement(leg, '地磚').material).toEqual({ value: '地磚', source: '附近街景' })
+    expect(routePavement(demo.routes[0], new Map([[leg.id, { material: '地磚' }]]))).toMatchObject({
+      localMaterials: '地磚', mappedMaterials: '',
+    })
+    expect(leg.way).toMatchObject({ surface: null, inclinePercent: null, widthM: null })
+    expect(routeWidthExample(demo.routes[0])).toEqual({local: undefined, roadway: undefined})
     const tagged = planRoutes(network([road(2, [0, 2], { surface: 'ground' })]), a, b, 'comfort')
     if (tagged.status !== 'ok') throw new Error(tagged.status)
     expect(routePavement(tagged.routes[0])).toMatchObject({
-      materials: '土面', condition: expect.stringContaining('未鋪面'), exampleMaterials: '', exampleCondition: '',
+      mappedMaterials: '土面', mappedCondition: expect.stringContaining('未鋪面'), localMaterials: '',
     })
-    expect(legShowcase(tagged.routes[0].legs[0])?.smoothness).toBeUndefined()
+  })
+
+  it('matches published pavement and road width to their own alignments without propagating point estimates', () => {
+    const data = parseRoutingNetwork(JSON.parse(readFileSync('public/data/routing-network.json', 'utf8')))
+    const leg = (id: number, section?: Coordinate[]): PlannedLeg => {
+      const way = data.ways.find(item => item.osmId === id)!
+      return { id: String(id), name: way.name ?? '步道', way, coordinates: section ?? way.nodes.map(index => data.nodes[index]),
+        distanceM: 30, reports: [], fieldPointIds: [], teamSegmentNames: [] }
+    }
+    const road = leg(978888064)
+    expect(legPavement(road).material?.value).toBe('柏油')
+    expect(campusRoadwayWidth(road)?.value).toBe('約 11–12 公尺')
+    expect(road.way.widthM).toBeNull()
+    const side = leg(1490458557, [[121.54009, 25.018414], [121.54019, 25.018414]])
+    expect(legPavement(side)).toMatchObject({
+      material: { value: '地磚', source: '現場紀錄' },
+      condition: { value: expect.stringContaining('顛簸') },
+    })
+    const adjacent = { ...side, way: { ...side.way, osmId: 329242533, surface: 'asphalt' } }
+    expect(legPavement(adjacent).material?.value).toBe('柏油')
+    expect(campusPathObservation(adjacent)).toBeUndefined()
+    const lake = leg(1052244441)
+    expect(campusPathObservation(lake)?.widthBandCm).toEqual([80, 140])
+    expect(campusRoadwayWidth(lake)).toBeUndefined()
+    const single = nearbyOutdoorMeasurement(['field-boya-ramp', 'field-boya-indoor-ramp', 'field-library-ramp'])
+    expect(single.width?.width?.cm).toBe(98)
+    expect(single.slope?.angles?.map(point => point.degrees)).toEqual([-5, -6, -7])
+  })
+
+  it('gives each travel role distinct width, material and roughness hints', () => {
+    const roles = ['manual', 'electric', 'companion'] as const
+    expect(new Set(roles.map(role => widthHint(95, role))).size).toBe(3)
+    expect(widthHint(95, 'electric')).toContain('部分車款')
+    expect(widthHint(140, 'electric')).toContain('車身外寬')
+    expect(new Set(roles.map(role => materialHint('地磚', role))).size).toBe(3)
+    expect(new Set(roles.map(role => conditionHint('局部不平', role))).size).toBe(3)
+    expect(conditionHint('圖資標為無法通行', 'electric')).toBeUndefined()
   })
 
   it('matches distinct street frames to nearby geometry and rejects ambiguous and indoor matches', () => {
@@ -135,6 +177,9 @@ describe('outdoor routing', () => {
     expect(matchPavementFrames([leg], frames).get(leg.id)?.point.id).toBe('frame')
     expect(matchPavementFrames([leg, { ...leg, id: 'parallel' }], frames).size).toBe(0)
     expect(matchPavementFrames([{ ...leg, way: { ...leg.way, separateLevel: true } }], frames).size).toBe(0)
+    const carriageway = pavementFrames({ points: [{ ...point, note: '柏油車道沿著樹列。' }], tables: [] })
+    expect(carriageway).toHaveLength(1)
+    expect(matchPavementFrames([leg], carriageway).size).toBe(0)
   })
 
   it('prioritizes a ramp and a reported pinch point, and skips an already measured location', () => {

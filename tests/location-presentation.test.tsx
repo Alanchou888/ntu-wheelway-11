@@ -12,6 +12,6 @@ describe('location presentation',()=>{
   })
   it('labels old data explicitly and retains the last update time',()=>{
     const html=renderToStaticMarkup(createElement(LocationDetails,{state:{...base,now:now+31_000}}))
-    expect(html).toContain('位置待更新');expect(html).toContain('上次位置');expect(html).toContain('超過 30 秒')
+    expect(html).toContain('位置待更新');expect(html).toContain('上次位置');expect(html).toContain('定位暫時沒有更新')
   })
 })

@@ -60,3 +60,22 @@
   .report-point-nudge button{width:calc((100% - 24px)/4)}
 }
 @media print{.condition-controls,.report-point-picker,.theme-legend{display:none!important}}
+.layer-examples { margin: 6px 0 12px; padding: 0 0 10px; border-bottom: 1px solid var(--border); }
+.layer-examples ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; list-style: none; margin: 3px 0 0; padding: 0; }
+.layer-examples button { display: flex; align-items: center; gap: 7px; min-height: 44px; width: 100%; text-align: start; padding: 4px 6px; border: 1px solid #d8e2ec; border-radius: 7px; color: #263f57; font-size: 13px; background: #f7fafc; }
+.layer-examples button:hover { background: #edf4fc; }
+.map-example-report { --example-color: #7c3151; --example-tint: #fbeaf2; }
+.map-example-ramp { --example-color: #205b85; --example-tint: #eaf7fc; }
+.map-example-uneven { --example-color: #80502d; --example-tint: #fff1e2; }
+.map-example-curb { --example-color: #765818; --example-tint: #fff4d7; }
+.map-example-symbol { display: inline-grid; place-items: center; flex: none; width: 27px; height: 27px; border: 1px solid var(--example-color); border-radius: 7px; background: var(--example-tint); color: var(--example-color); font-size: 15px; font-weight: 750; }
+.map-example-symbol svg { display: block; width: 22px; height: 22px; }
+.legend-example-pin { display: grid; justify-items: center; align-content: start; gap: 1px; }
+.legend-example-pin .map-example-symbol { width: 34px; height: 34px; border: 2px solid #fff; background: var(--example-color); color: #fff; box-shadow: 0 1px 5px #172b4452; font-size: 17px; }
+.legend-example-pin small { padding: 0 4px; border: 1px solid var(--example-color); border-radius: 4px; background: #fff; color: var(--example-color); font-size: 10px; font-weight: 700; }
+.legend-example-pin:focus-visible .map-example-symbol { outline: 2px solid #1c4b7d; outline-offset: 2px; }
+.map-example-popup .leaflet-popup-content { margin: 12px 28px 12px 14px; }
+.map-example-popup article > small { color: #535a71; font-size: 12px; font-weight: 650; }
+.map-example-popup h3 { margin: 4px 0; font-size: 15px; line-height: 1.4; }
+.map-example-popup article p { margin: 5px 0 0; font-size: 13px; line-height: 1.5; }
+.map-example-popup article button { min-height: 44px; margin-top: 3px; color: #205db6; font-weight: 600; text-decoration: underline; }

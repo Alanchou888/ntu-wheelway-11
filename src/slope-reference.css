@@ -1,4 +1,4 @@
-.slope-reading, .slope-tag-list {
+.slope-reading {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -17,8 +17,6 @@
 .slope-tag-low { background: #eff6ff; color: #204c84; }
 .slope-tag-mid { background: #fff6e7; color: #754b11; }
 .slope-tag-high { background: #fff0eb; color: #89372a; }
-.slope-point-reference { display: grid; gap: 4px; margin-top: 6px; }
-.slope-point-reference small { font-size: .78rem; color: #435364; }
 .slope-guide { margin: 7px 0 10px; color: #334658; font-size: .85rem; }
 .slope-guide > summary { display: list-item; align-content: center; min-height: 44px; color: #244d7c; cursor: pointer; }
 .slope-guide ul { list-style: none; margin: 0; padding: 0; }

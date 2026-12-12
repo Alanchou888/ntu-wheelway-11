@@ -38,7 +38,7 @@ export function SavedRoutes({ favorites, allRoutes, onOpen, onRemove, onUndo, ca
         return <li key={favorite.key}>
           <div className="favorite-heading"><Bookmark size={21} aria-hidden="true" /><h2>{route?.name ?? favorite.name}</h2></div>
           {route ? <p>{route.originEntrance.name} → {route.destinationEntrance.name}</p> : planned
-            ? <p>規劃路線 · 依目前路網重新計算</p> : <p className="favorite-unavailable">這是舊版路線，請返回地圖重新規劃。</p>}
+            ? <p>開啟後會依最新道路資料重新規劃</p> : <p className="favorite-unavailable">這是舊版路線，請返回地圖重新規劃。</p>}
           <div className="favorite-actions">
             {(route || planned) && <button className="button primary" onClick={() => onOpen(favorite)}>開啟路線<ArrowRight size={16} aria-hidden="true" /></button>}
             <button className="button plain" onClick={() => onRemove(favorite.key)} aria-label={`移除收藏，${favorite.name}`}><Trash2 size={16} aria-hidden="true" />移除收藏</button>
@@ -54,11 +54,11 @@ export function HelpPage({ onDemo, onPlan, onSources }: { onDemo: () => void; on
     <div className="standalone-inner help-inner">
       <h1 id="panel-heading" tabIndex={-1}>使用指南</h1>
       <ol className="help-steps mvp-help-steps">
-        <li><strong>規劃路線</strong><p>選好起終點和通行身分，就能查看路線和坡度提示。</p></li>
-        <li><strong>開始行程</strong><p>在規劃結果按「開始行程」並允許定位，可查看目前路段、剩餘距離和下一段提示，也能開啟語音。請保持頁面開啟，回到頁面後若定位暫停，可按「重新定位」。</p></li>
-        <li><strong>查看館舍入口</strong><p>從地圖的建物卡查看入口紀錄。也可以補上照片、門寬或入口方向。</p></li>
-        <li><strong>查看沿途注意</strong><p>從路線或地圖點開坡道、路面和狹窄處，看試走觀察、照片與量測。</p></li>
-        <li><strong>查找附近設施</strong><p>地圖上方可快速找坡道、廁所和電梯。從地點或路段卡可查看附近街景。</p></li>
+        <li><strong>規劃路線</strong><p>選好起點、終點和通行方式，就能查看路線和各段路況。</p></li>
+        <li><strong>開始行程</strong><p>在規劃結果按「開始行程」並允許定位，可查看目前路段、剩餘距離和下一段提示，也能開啟語音。行程中請保持頁面開啟。若定位暫停，可按「重新定位」。</p></li>
+        <li><strong>查看建物入口</strong><p>點選建物可查看入口，也可以補上照片、門寬或入口方向。</p></li>
+        <li><strong>查看沿途路況</strong><p>從路線或地圖點選坡道和需要留意的位置，查看照片與量測。</p></li>
+        <li><strong>找附近設施</strong><p>地圖上方可快速找坡道、廁所和電梯。從地點或路段卡可查看附近街景。</p></li>
       </ol>
       <div className="route-secondary-actions">
         <button className="button primary" onClick={onPlan}>規劃新路線<ArrowRight size={17} aria-hidden="true" /></button>
@@ -67,16 +67,16 @@ export function HelpPage({ onDemo, onPlan, onSources }: { onDemo: () => void; on
       <SlopeGuide />
       <details className="mvp-help-details">
         <summary>資料說明</summary>
-        <p>第 11 組實際走過去程與回程。圖上距離是估算，博雅館內轉折尚未測繪。實勘卡的寬度與手機角度是單點讀值，整段通行資料請從路段查看。</p>
-        <p>標為「展示」的路況與館舍數字是模擬資料。實際通行請參考現場狀況、近期回報與照片的拍攝日期。</p>
-        <p>「街景判讀」描述照片裡看得到的局部鋪面。「圖資標記」列出路線上已有標記的路段。各段路況的分類也包含有「展示」標籤的情境。</p>
-        <p>新路線依 OpenStreetMap 規劃，會避開已標記的階梯和封閉。圖資標記和單點量測各有涵蓋範圍。</p>
+        <p>第 11 組試走過總圖和博雅之間的去回程。距離依地圖估算，博雅一樓標示的是概略動線。</p>
+        <p>路面材質來自臺大校園地圖、OpenStreetMap、街景或現場紀錄。照片和單點量測反映的是當時拍攝或量測的位置。</p>
+        <p>「展示」提供可試用的範例。部分路寬依街景估算，道路總寬可能包含車道、植栽或停車空間。查看通行空間時，請留意現場能用的寬度，以及車身、手圈和轉彎需要的空間。</p>
+        <p>路線依 OpenStreetMap 的道路規劃，會避開地圖標示的階梯和封閉路段。</p>
         {onSources && <button className="button secondary" onClick={onSources}>查看地圖來源</button>}
       </details>
       <details className="mvp-help-details">
         <summary>定位與路況回報</summary>
-        <p>按「定位我」並同意後，地圖會顯示目前位置和精度。規劃路線的分享連結會帶上你選的起終點。</p>
-        <p>行程提示依 GPS 與所選道路幾何估算。GPS 無法辨識精確入口、樓層或道路哪一側。語音由瀏覽器提供。偏離路線時可結束行程重新規劃，切換路線會結束目前行程。位置只在本頁使用，結束行程會停止定位。</p>
+        <p>按「定位我」並同意後，地圖會顯示目前位置和大約的誤差範圍。規劃路線的分享連結會帶上你選的起終點。</p>
+        <p>行程提示依手機定位和所選路線估算。定位可能無法分辨入口、樓層或道路的哪一側。偏離路線時，可結束行程再重新規劃。切換路線會結束目前行程。位置只在本頁使用，結束行程會停止定位。</p>
         <p>登入後可回報路況。送出的文字、照片與選定的地圖位置會公開。</p>
       </details>
     </div>

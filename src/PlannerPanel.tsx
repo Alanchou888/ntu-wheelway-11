@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowDownUp, ArrowLeft, Bookmark, Camera, ChevronDown, Copy, List, LocateFixed, MapPin, Ruler, X } from 'lucide-react'
-import { fieldObservation } from './field-observations'
+import { fieldAngleRange, fieldObservation } from './field-observations'
 import { reportMeasurementLabels } from './community-model'
 import { measurementPrompts, routeMeasurementRequests } from './route-measurement-requests'
 import type { RequestedMeasurement } from './route-measurement-requests'
@@ -10,16 +10,19 @@ import { canPlanToPlace, planningPreferences } from './planning-params'
 import type { EndpointSlot, PlanEndpoint, PlanRequest, PlanningPreference } from './planning-params'
 import { FieldSummary, FieldSymbol } from './PlaceDiscovery'
 import { formatDate, formatDistance } from './routes'
-import { estimateSpeedKmh, maxSnapM, reportSummary, surfaceLabel } from './routing-plan'
+import { estimateSpeedKmh, reportSummary } from './routing-plan'
 import type { PlannedLeg, PlannedRoute, PlanningResult } from './routing-plan'
-import { inRoutingBounds, networkUrl, pilotRoutingBounds } from './routing-network'
+import { inRoutingBounds, pilotRoutingBounds } from './routing-network'
 import type { RoutingNetwork } from './routing-network'
 import type { CatalogPlace } from './types'
 import { GradeReading } from './SlopeReference'
 import { travelRoles } from './slope-reference'
 import type { TravelRole } from './slope-reference'
-import { inStreetReviewArea } from './street-evidence'
-import { legShowcase, mappedCondition, routePavement, routeShowcase } from './route-showcase'
+import { conditionHint, materialHint, widthHint } from './travel-condition-hints'
+import type { StreetReviewPoint } from './street-evidence'
+import { routePhotoPoints, nearbyPhoto, inStreetReviewArea } from './street-evidence'
+import { legPavement, routePavement, routeWidthExample } from './route-showcase'
+import { campusRoadwayWidth, nearbyOutdoorMeasurement } from './campus-path-evidence'
 import { matchPavementFrames, pavementFrames } from './route-street-pavement'
 import type { LocatedPavementFrame } from './route-street-pavement'
 import RouteEvidencePhotos, { useStreetReviewIndex } from './RouteEvidencePhotos'
@@ -76,7 +79,7 @@ function EndpointField({ slot, value, places, onPlace, onMap, onClear }: {
         {matches.map((place, index) => <li key={place.id} role="presentation">
           <button type="button" role="option" tabIndex={-1} id={`${id}-place-${index}`} aria-selected={active === index}
             onMouseDown={event => event.preventDefault()} onClick={() => choose(place)}>
-            <span>{place.name}</span>{place.level && <small>樓層標記 {place.level}</small>}
+            <span>{place.name}</span>{place.level && <small>樓層 {place.level}</small>}
           </button>
         </li>)}
       </ul>
@@ -86,12 +89,12 @@ function EndpointField({ slot, value, places, onPlace, onMap, onClear }: {
 }
 
 const failures: Record<Exclude<PlanningResult['status'], 'ok'>, string> = {
-  'outside-a': '起點 A 在試算區外。請在公館、臺大到大安森林公園一帶選點。',
-  'outside-b': '終點 B 在試算區外。請在公館、臺大到大安森林公園一帶選點。',
-  'unsnapped-a': `起點 A 的 ${maxSnapM} 公尺內找不到可接入的路網，請改選鄰近的步道或入口。`,
-  'unsnapped-b': `終點 B 的 ${maxSnapM} 公尺內找不到可接入的路網，請改選鄰近的步道或入口。`,
-  'same-access': '起點和終點接到同一個位置，請選擇不同的起終點。',
-  disconnected: '兩點之間沒有可用的連線。路網可能不相通，或受方向、階梯及封閉影響。請試試鄰近的步道或入口。',
+  'outside-a': '起點 A 不在路線規劃範圍內。請改選公館、臺大校園至大安森林公園一帶的地點。',
+  'outside-b': '終點 B 不在路線規劃範圍內。請改選公館、臺大校園至大安森林公園一帶的地點。',
+  'unsnapped-a': '起點 A 附近找不到可連接的道路。請改選附近的步道或入口。',
+  'unsnapped-b': '終點 B 附近找不到可連接的道路。請改選附近的步道或入口。',
+  'same-access': '起終點連到同一處道路。請重新選擇起點或終點。',
+  disconnected: '找不到連接兩地的路線。請試著把起點或終點移到附近的步道或入口。',
 }
 
 function RouteCards({ routes, selected, onChoose }: {
@@ -100,9 +103,9 @@ function RouteCards({ routes, selected, onChoose }: {
   return <ul className="planner-candidates" aria-label="候選路線">
     {routes.map((route, index) => {
       const notes = [
-        route.roughM >= 1 && `約 ${formatDistance(route.roughM)} 有不平路面標記`,
+        route.roughM >= 1 && `約 ${formatDistance(route.roughM)} 標示為粗糙或未鋪面`,
         route.reports.length > 0 && `${route.reports.length} 則近期回報`,
-        route.teamM >= 1 && `約 ${formatDistance(route.teamM)} 與試走線重疊`,
+        route.teamM >= 1 && `約 ${formatDistance(route.teamM)} 與團隊走過的路線重疊`,
         route.fieldPointIds.length > 0 && `附近 ${route.fieldPointIds.length} 處實勘點`,
       ].filter(Boolean)
       return <li key={route.id}>
@@ -132,33 +135,52 @@ function ShowcaseReading({ children }: { children: ReactNode }) {
   return <span className="planner-showcase-reading"><span className="planner-showcase-badge">展示</span> {children}</span>
 }
 
-function LegDetails({ leg, travelRole, street, onReport, onReportLeg, onStreetReview }: {
+function ConditionNote({ text }: { text?: string }) {
+  return text ? <span className="planner-travel-hint">{text}</span> : null
+}
+
+function LegDetails({ leg, travelRole, street, onReport, onReportLeg, onStreetReview, onField }: {
   travelRole: TravelRole
   street?: LocatedPavementFrame
   leg: PlannedLeg; onReport: (segmentId: string) => void; onReportLeg: (leg: PlannedLeg) => void
   onStreetReview: (leg: PlannedLeg) => void
+  onField: (id: string) => void
 }) {
   const { way } = leg
-  const example = legShowcase(leg, street?.material)
-  const inCampus = leg.coordinates.every(inStreetReviewArea)
+  const { material, condition, local, roads } = legPavement(leg, street?.material)
+  const widthCm = way.widthM === null ? undefined : Math.round(way.widthM * 100)
+  const widthBand = widthCm === undefined ? local?.widthBandCm : undefined
+  const roadwayWidth = widthCm === undefined && !widthBand ? campusRoadwayWidth(leg) : undefined
+  const { width: fieldWidth, slope: fieldSlope } = nearbyOutdoorMeasurement(leg.fieldPointIds)
   const readings = [
-    { label: '坡度', actual: way.inclinePercent !== null && <GradeReading grade={way.inclinePercent} role={travelRole} compact />,
-      example: example?.slope !== undefined && <GradeReading grade={example.slope} role={travelRole} compact /> },
-    { label: '路寬', actual: way.widthM !== null && `${way.widthM} m`, example: example?.width !== undefined && `${example.width} 公分` },
-    { label: '路面', actual: way.surface !== null && surfaceLabel(way.surface), example: example?.surface },
-    { label: '平整度', actual: mappedCondition(leg), example: example?.smoothness },
-  ].filter(reading => reading.actual || reading.example || !inCampus)
+    { label: '坡度（地圖標示）', value: way.inclinePercent !== null && <GradeReading grade={way.inclinePercent} role={travelRole} compact /> },
+    { label: '附近坡道傾角', value: fieldSlope && <><strong>{fieldAngleRange(fieldSlope)}</strong>
+      <ConditionNote text={fieldSlope.name} /><ConditionNote text="手機單點量測" /></> },
+    { label: '路寬（地圖標示）', value: widthCm !== undefined && `${widthCm} 公分`, hint: widthCm === undefined ? undefined : widthHint(widthCm, travelRole) },
+    { label: '附近坡道寬度', value: fieldWidth?.width && <>約 {fieldWidth.width.cm} 公分<ConditionNote text={fieldWidth.name} /></>,
+      hint: fieldWidth?.width && widthHint(fieldWidth.width.cm, travelRole) },
+    { label: '局部路寬', value: widthBand && <ShowcaseReading>約 {widthBand[0]}–{widthBand[1]} 公分</ShowcaseReading>,
+      hint: widthBand && widthHint(widthBand[0], travelRole) },
+    { label: '道路總寬', value: roadwayWidth && <><ShowcaseReading>{roadwayWidth.value}</ShowcaseReading><ConditionNote text="可能包含車道" />
+      <a href={roadwayWidth.url} target="_blank" rel="noreferrer">來源</a></> },
+    { label: '路面材質', value: material && <>{material.value}<ConditionNote text={material.source} /></>,
+      hint: material && materialHint(material.value, travelRole) },
+    { label: '路面狀況', value: condition && condition.value, hint: condition && conditionHint(condition.value, travelRole) },
+  ].filter(reading => reading.value)
   return <div className="planner-leg" id="planner-leg-details">
     <div className="planner-leg-title"><strong>{leg.name}</strong><span>{formatDistance(leg.distanceM)}</span></div>
-    {leg.teamSegmentNames.length > 0 && <p className="planner-team-note">此段在圖上與團隊試走線重疊，可對照試走紀錄。</p>}
+    {leg.teamSegmentNames.length > 0 && <p className="planner-team-note">這段路與團隊走過的路線重疊。</p>}
     {readings.length > 0 && <dl>
-      {readings.map(({ label, actual, example }) => <div key={label}>
-        <dt>{label}</dt><dd>{actual || (example ? <ShowcaseReading>{example}</ShowcaseReading> : '未知')}</dd>
+      {readings.map(({ label, value, hint }) => <div key={label}>
+        <dt>{label}</dt><dd>{value}<ConditionNote text={hint} /></dd>
       </div>)}
     </dl>}
-    {(way.ramp || way.crossing) && <p>公開圖資標記為{way.ramp ? '坡道' : '行穿線'}。</p>}
-    {street && <p>附近街景 · {street.description} <a href={street.link} target="_blank" rel="noreferrer">看原圖</a></p>}
-    {way.wheelchair === 'limited' && <p>公開圖資標記為輪椅通行受限。</p>}
+    {(way.ramp || way.crossing) && <p>地圖標示這裡有{way.ramp ? '坡道' : '行人穿越線'}。</p>}
+    {roads && <p>臺大校園地圖 · {roads.join('、')}</p>}
+    {local?.street ? <p>{local.name} · {local.street.date} <a href={local.street.url} target="_blank" rel="noreferrer">查看原始街景</a></p>
+      : street && <p>附近街景 · {street.description} <a href={street.link} target="_blank" rel="noreferrer">看原圖</a></p>}
+    {local?.fieldId && <EvidenceLinks ids={[local.fieldId]} onField={onField} />}
+    {way.wheelchair === 'limited' && <p>地圖標示這裡的輪椅通行受限。</p>}
     {leg.reports.length > 0 && <ul className="planner-reports">{leg.reports.map(report =>
       <li key={report.id}><button type="button" onClick={() => onReport(report.segmentId)}>
         <strong>{reportSummary(report)}</strong><span>{report.message}</span>
@@ -166,7 +188,7 @@ function LegDetails({ leg, travelRole, street, onReport, onReportLeg, onStreetRe
         <small>{report.counts.exists ? '有人確認仍存在' : '待他人確認'}</small>
       </button></li>)}</ul>}
     {!way.separateLevel && <div className="place-evidence-actions">
-      {leg.coordinates.some(inStreetReviewArea) && <button type="button" className="button secondary" onClick={() => onStreetReview(leg)} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />查看沿途街景</button>}
+      {leg.coordinates.some(inStreetReviewArea) && <button type="button" className="button secondary" onClick={() => onStreetReview(leg)}><Camera size={16} aria-hidden="true" />查看這段的街景</button>}
       <button type="button" className="button secondary" onClick={() => onReportLeg(leg)}>回報這一段</button>
     </div>}
     <a href={`https://www.openstreetmap.org/way/${way.osmId}`} target="_blank" rel="noreferrer">查看這段的 OpenStreetMap 資料</a>
@@ -189,6 +211,7 @@ interface Props {
   onBack: () => void; onCopy: () => void; onSave: () => void; onReport: (segmentId: string) => void
   onReportLeg: (leg: PlannedLeg, field?: RequestedMeasurement) => void
   onStreetReview: (leg: PlannedLeg) => void
+  onPhoto: (route: PlannedRoute, point: StreetReviewPoint) => void
   onRouteEvidence: (route: PlannedRoute) => void
   onRetry: () => void; onDraft: () => void
   locationSession: DeviceLocationSession
@@ -251,13 +274,17 @@ export default function PlannerPanel(props: Props) {
   const routeNumber = selected && result?.status === 'ok' ? result.routes.indexOf(selected) + 1 : 0
   const legIndex = activeLeg && selected ? selected.legs.indexOf(activeLeg) : -1
   const requests = useMemo(() => selected ? routeMeasurementRequests(selected.legs) : [], [selected])
-  const showcase = useMemo(() => selected ? routeShowcase(selected) : undefined, [selected])
-  const pavement = useMemo(() => selected ? routePavement(selected) : undefined, [selected])
-  const inCampus = selected?.coordinates.every(inStreetReviewArea)
+  const widthExample = useMemo(() => selected ? routeWidthExample(selected) : undefined, [selected])
+  const { slope: fieldSlope, width: fieldWidth } = useMemo(() => nearbyOutdoorMeasurement(selected?.fieldPointIds ?? []), [selected])
   const hasCampusStreetReview = selected?.coordinates.some(inStreetReviewArea)
   const { index: streetIndex, failed: streetFailed } = useStreetReviewIndex(!!hasCampusStreetReview)
+  const photos = useMemo(() => routePhotoPoints(streetIndex?.points ?? [], selected?.coordinates ?? []), [streetIndex, selected])
   const frames = useMemo(() => streetIndex ? pavementFrames(streetIndex) : [], [streetIndex])
   const street = useMemo(() => matchPavementFrames(selected?.legs ?? [], frames), [selected, frames])
+  const pavement = useMemo(() => selected ? routePavement(selected, street) : undefined, [selected, street])
+  const widthCm = selected?.markedWidthMin == null ? undefined : Math.round(selected.markedWidthMin * 100)
+  const material = pavement?.mappedMaterials || pavement?.localMaterials
+  const condition = pavement?.localConditions[0] || pavement?.mappedCondition
   const buildings = useMemo(() => props.places.filter(place => place.category === 'building' && isOfficialCampusPlace(place)), [props.places])
   const bounds = network?.bounds ?? pilotRoutingBounds
   const places = useMemo(() => props.places.filter(place => canPlanToPlace(place) && inRoutingBounds(place.coordinate,bounds)), [props.places,bounds])
@@ -270,7 +297,7 @@ export default function PlannerPanel(props: Props) {
       <strong>{compact ? '修改' : '收合'}</strong>
     </button>}
     <div id={settingsId} hidden={compact}>
-    <p className="planner-source-note">試算區涵蓋公館、臺大到大安森林公園一帶。</p>
+    <p className="planner-source-note">可規劃公館、臺大校園至大安森林公園一帶的路線。</p>
     <div className="planner-endpoints">
       {(['start', 'end'] as const).map(slot => <EndpointField key={slot}
         slot={slot} value={plan[slot]} places={places} onPlace={place => { if (slot === 'start') cancelLocationStart(); props.onPlace(slot, place) }}
@@ -284,21 +311,21 @@ export default function PlannerPanel(props: Props) {
     {(locatingStart || startLocationNote) && <p className="planner-source-note" role="status">
       {locatingStart ? location.message || '正在等候新的定位。也可在地圖上選起點。' : startLocationNote}
     </p>}
-    <label className="planner-preference">通行身分
+    <label className="planner-preference">通行方式
       <select value={travelRole} onChange={event => props.onTravelRole(event.target.value as TravelRole)}>
         {Object.entries(travelRoles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
     </label>
-    <label className="planner-preference">選路偏好
+    <label className="planner-preference">路線偏好
       <select value={plan.preference} onChange={event => props.onPreference(event.target.value as PlanningPreference)}>
         {Object.entries(planningPreferences).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
     </label>
     </div>
     {props.networkError ? <div className="planner-message" role="alert">
-      <p>路網資料暫時無法載入。地圖與原有試走路線仍可查看。</p>
-      <button type="button" className="button secondary" onClick={props.onRetry}>重新載入路網</button>
-    </div> : !network ? <p className="planner-message" role="status">載入步行路網中…</p> : !result
+      <p>暫時無法規劃新路線。地圖和試走紀錄仍可查看。</p>
+      <button type="button" className="button secondary" onClick={props.onRetry}>重試規劃路線</button>
+    </div> : !network ? <p className="planner-message" role="status">正在準備規劃路線…</p> : !result
       ? <p className="planner-message">選好起終點後，地圖會自動算出路線。</p>
       : result.status !== 'ok' ? <p className="planner-message" role="alert">{failures[result.status]}</p> : selected && <>
         <TripNavigation key={`trip-${selected.id}-${endpointKey}`} route={selected} session={props.locationSession}
@@ -307,10 +334,10 @@ export default function PlannerPanel(props: Props) {
           <div className="planner-current-route" aria-live="polite">
             <div><strong>路線 {routeNumber}</strong><span><strong>{formatDistance(selected.distanceM)}</strong> 約 {selected.estimateMinutes} 分鐘</span></div>
             {selected.reports.length > 0 ? <p>{selected.reports.length} 則近期路況回報</p>
-              : selected.roughM >= 1 ? <p>約 {formatDistance(selected.roughM)} 有不平路面標記</p>
+              : selected.roughM >= 1 ? <p>約 {formatDistance(selected.roughM)} 標示為粗糙或未鋪面</p>
               : selected.fieldPointIds.length > 0 ? <p>附近 {selected.fieldPointIds.length} 處實勘點
-                {selected.teamM >= 1 && ` · 約 ${formatDistance(selected.teamM)} 與試走線重疊`}</p>
-              : selected.teamM >= 1 ? <p>約 {formatDistance(selected.teamM)} 與試走線重疊</p> : null}
+                {selected.teamM >= 1 && ` · 約 ${formatDistance(selected.teamM)} 與團隊走過的路線重疊`}</p>
+              : selected.teamM >= 1 ? <p>約 {formatDistance(selected.teamM)} 與團隊走過的路線重疊</p> : null}
           </div>
           {result.routes.length > 1 && <details className="planner-details planner-compare">
             <summary><span><List size={16} aria-hidden="true" />比較 {result.routes.length} 條路線</span><ChevronDown size={15} aria-hidden="true" /></summary>
@@ -321,34 +348,55 @@ export default function PlannerPanel(props: Props) {
           <RouteCards routes={result.routes} selected={selected} onChoose={props.onCandidate} />
         </>}
         <h2>沿途路況</h2>
+        {photos.map(point => {
+          const photo = nearbyPhoto(point)!
+          return <button type="button" className="review-photo-link" key={point.id} onClick={() => props.onPhoto(selected, point)}>
+            <img src={`/field/${photo.frame}.jpg`} alt="" />
+            <span><strong>{photo.name}附近照片</strong>{photo.description}</span>
+          </button>
+        })}
         {selected.reports.length>0 && <ul className="planner-reports" aria-label="沿途近期路況">
           {selected.reports.slice(0,3).map(report=><li key={report.id}><button type="button" onClick={()=>props.onReport(report.segmentId)}>
             <strong>{reportSummary(report)}</strong><span>{report.message}</span>
           </button></li>)}
         </ul>}
         <dl className="planner-route-metrics">
-          {selected.markedSlopeMax !== null || showcase?.slope !== undefined || !inCampus ? <div>
-            <dt>{selected.markedSlopeMax === null && showcase?.slope !== undefined ? '最大坡度' : '圖資標記最大坡度'}</dt>
-            <dd>{selected.markedSlopeMax === null && showcase?.slope !== undefined
-              ? <ShowcaseReading><GradeReading grade={showcase.slope} role={travelRole} compact /></ShowcaseReading>
-              : <GradeReading grade={selected.markedSlopeMax} role={travelRole} compact />}</dd>
-          </div> : null}
-          {selected.markedWidthMin !== null || showcase?.width !== undefined || !inCampus ? <div>
-            <dt>{selected.markedWidthMin === null && showcase?.width !== undefined ? '最窄路寬' : '圖資標記最窄路寬'}</dt>
-            <dd>{selected.markedWidthMin !== null ? `${selected.markedWidthMin} m` : showcase?.width !== undefined
-              ? <ShowcaseReading>{showcase.width} 公分</ShowcaseReading> : '未知'}</dd>
-          </div> : null}
-          {pavement && (pavement.materials || pavement.exampleMaterials) && <div>
-            <dt>{pavement.materials ? '圖資標記材質' : '路面材質'}</dt>
-            <dd>{pavement.materials || <ShowcaseReading>{pavement.exampleMaterials}</ShowcaseReading>}</dd>
+          {selected.markedSlopeMax !== null ? <div>
+            <dt>已記錄的最大坡度</dt><dd><GradeReading grade={selected.markedSlopeMax} role={travelRole} compact /></dd>
+          </div> : fieldSlope && <div>
+            <dt>附近坡道傾角</dt><dd><button className="planner-evidence-link" onClick={() => props.onField(fieldSlope.id)}>
+              {fieldAngleRange(fieldSlope)}<ConditionNote text={fieldSlope.name} /><ConditionNote text="手機單點量測" />
+            </button></dd>
           </div>}
-          {pavement && (pavement.condition || pavement.exampleCondition) && <div>
-            <dt>{pavement.condition ? '圖資標記路況' : '路面狀況'}</dt>
-            <dd>{pavement.condition || <ShowcaseReading>{pavement.exampleCondition}</ShowcaseReading>}</dd>
+          {widthCm !== undefined ? <div>
+            <dt>已記錄的最窄路寬</dt><dd>{widthCm} 公分<ConditionNote text={widthHint(widthCm, travelRole)} /></dd>
+          </div> : fieldWidth?.width ? <div>
+            <dt>附近坡道寬度</dt><dd><button className="planner-evidence-link" onClick={() => props.onField(fieldWidth.id)}>
+              約 {fieldWidth.width.cm} 公分<ConditionNote text={fieldWidth.name} />
+            </button><ConditionNote text={widthHint(fieldWidth.width.cm, travelRole)} /></dd>
+          </div> : widthExample?.local ? <div>
+            <dt>局部路寬</dt><dd><ShowcaseReading>約 {widthExample.local.band[0]}–{widthExample.local.band[1]} 公分</ShowcaseReading>
+              {widthExample.local.point.street ? <a className="planner-evidence-link" href={widthExample.local.point.street.url} target="_blank" rel="noreferrer">
+                {widthExample.local.point.name} · 街景
+              </a> : <ConditionNote text={widthExample.local.point.name} />}
+              <ConditionNote text={widthHint(widthExample.local.band[0], travelRole)} /></dd>
+          </div> : widthExample?.roadway && <div>
+            <dt>道路總寬</dt><dd><ShowcaseReading>{widthExample.roadway.value}</ShowcaseReading>
+              <a className="planner-evidence-link" href={widthExample.roadway.url} target="_blank" rel="noreferrer">{widthExample.roadway.label}</a><ConditionNote text="可能包含車道" /></dd>
+          </div>}
+          {pavement && material && <div>
+            <dt>路面材質</dt>
+            <dd>{material}
+              {pavement.mappedMaterials && pavement.localMaterials && <ConditionNote text={`部分位置也可見${pavement.localMaterials}`} />}
+              <ConditionNote text={materialHint(material, travelRole)} /></dd>
+          </div>}
+          {pavement && condition && <div>
+            <dt>路面狀況</dt>
+            <dd>{condition}<ConditionNote text={conditionHint(condition, travelRole)} />
+              {pavement.localConditions.length > 0 && pavement.mappedCondition && <ConditionNote text={pavement.mappedCondition} />}</dd>
           </div>}
         </dl>
         <div className="planner-route-notes">
-          {selected.teamM > 0 && <p>約 {formatDistance(selected.teamM)} 與團隊試走線重疊。</p>}
           {props.reportsNote && <p>{props.reportsNote}</p>}
         </div>
         {hasCampusStreetReview && <RouteLegConditions key={`conditions-${selected.id}`} legs={selected.legs} buildings={buildings} street={street}
@@ -356,7 +404,7 @@ export default function PlannerPanel(props: Props) {
         {hasCampusStreetReview && <RouteEvidencePhotos key={`photos-${selected.id}`} coordinates={selected.coordinates} places={props.places}
           onField={props.onField} index={streetIndex} failed={streetFailed} />}
         {hasCampusStreetReview && <div className="place-evidence-actions">
-          <button type="button" className="button secondary" onClick={()=>props.onRouteEvidence(selected)} aria-haspopup="dialog"><Camera size={16} aria-hidden="true" />查看街景點位</button>
+          <button type="button" className="button secondary" onClick={()=>props.onRouteEvidence(selected)}><Camera size={16} aria-hidden="true" />在地圖查看沿途街景</button>
         </div>}
         {selected.fieldPointIds.length > 0 && <details className="planner-details">
           <summary><span><Camera size={16} aria-hidden="true" />沿途實勘點與照片（{selected.fieldPointIds.length}）</span><ChevronDown size={15} aria-hidden="true" /></summary>
@@ -370,10 +418,11 @@ export default function PlannerPanel(props: Props) {
               {selected.legs.map((leg, index) => <option key={leg.id} value={leg.id}>第 {index + 1} 段 · {leg.name} · {formatDistance(leg.distanceM)}</option>)}
             </select>
           </label>
-          {activeLeg && legIndex >= 0 && <LegDetails leg={activeLeg} travelRole={travelRole} street={street.get(activeLeg.id)} onReport={props.onReport} onReportLeg={props.onReportLeg} onStreetReview={props.onStreetReview} />}
+          {activeLeg && legIndex >= 0 && <LegDetails leg={activeLeg} travelRole={travelRole} street={street.get(activeLeg.id)}
+            onReport={props.onReport} onReportLeg={props.onReportLeg} onStreetReview={props.onStreetReview} onField={props.onField} />}
         </details>
         {requests.length > 0 && <details className="planner-details planner-measurement-requests">
-          <summary><span><Ruler size={16} aria-hidden="true" />幫忙補資料（{requests.length}）</span><ChevronDown size={15} aria-hidden="true" /></summary>
+          <summary><span><Ruler size={16} aria-hidden="true" />幫忙補路況（{requests.length}）</span><ChevronDown size={15} aria-hidden="true" /></summary>
           <p>如果你正好經過，可以補上量測或現場觀察。</p>
           <ul>{requests.map(({ leg, field, reason }) => <li key={leg.id} data-road-id={leg.way.osmId}>
             <div><strong>第 {selected.legs.indexOf(leg) + 1} 段 · {leg.name}</strong><span>{reason}</span></div>
@@ -386,18 +435,18 @@ export default function PlannerPanel(props: Props) {
         </div>}
         {props.shareMessage && <p className="planner-message" role="status">{props.shareMessage}</p>}
         {props.manualLink && <input className="copy-fallback" aria-label="路線分享連結" readOnly value={props.manualLink} onFocus={event => event.target.select()} />}
-        <button type="button" className="button plain planner-draft-link" onClick={props.onDraft}>記錄沿途實勘</button>
+        <button type="button" className="button plain planner-draft-link" onClick={props.onDraft}>記錄沿途路況</button>
         <details className="planner-details">
           <summary>距離與時間怎麼算<ChevronDown size={15} aria-hidden="true" /></summary>
           <div className="planner-route-notes">
             {result.access.some(access => access.offsetM >= 2) && <p>
-              {result.access.map((access, i) => access.offsetM >= 2 ? `${i ? 'B' : 'A'} 接入點距選點 ${formatDistance(access.offsetM)}` : null).filter(Boolean).join('，')}。
+              {result.access.map((access, i) => access.offsetM >= 2 ? `${i ? '終點' : '起點'}離路線約 ${formatDistance(access.offsetM)}` : null).filter(Boolean).join('，')}。
             </p>}
             <p>距離從圖上的路網接入點起算。時間以 {estimateSpeedKmh} km/h 估算。已知禁止通行、階梯與封閉路段排除。未有通行標記的路段可參與試算，實際路況仍待確認。</p>
           </div>
         </details>
       </>}
     {network && <p className="planner-copyright"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap 貢獻者</a>
-      {' · '}<a href={networkUrl} download>路網快照</a> · {formatDate(network.dataAsOf ?? network.retrievedAt)}</p>}
+      {' · '}道路資料日期 {formatDate(network.dataAsOf ?? network.retrievedAt)}</p>}
   </section>
 }

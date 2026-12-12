@@ -83,7 +83,7 @@ function ReportCard({ report, data, segmentName, onOpenPhoto, practice, onSupple
       <div><button type="submit" className="button secondary" disabled={busy}>{busy?<LoaderCircle className="spinner" size={15}/>:<Check size={15}/>} {action==='withdraw'?'確認撤回':action==='flag'?'送出檢舉':'送出確認'}</button><button type="button" className="button plain" disabled={busy} onClick={()=>setAction(null)}>取消</button></div>
     </form>}
     {feedback&&<p className="community-feedback" role="status">{feedback}</p>}
-    {report.updates.length>0&&<details className="report-updates"><summary>查看最近確認與補充（{report.counts.exists+report.counts.resolved+report.counts.different}）</summary><ul>{report.updates.map((update,i)=><li key={`${update.at}-${i}`}><strong>{reactions[update.reaction]}</strong><span>{relativeTime(update.at)}</span>{update.note&&<p>{update.note}</p>}</li>)}</ul><p>每個帳號保留最近一次確認，確認數量不代表實勘查核。</p></details>}
+    {report.updates.length>0&&<details className="report-updates"><summary>查看最近確認與補充（{report.counts.exists+report.counts.resolved+report.counts.different}）</summary><ul>{report.updates.map((update,i)=><li key={`${update.at}-${i}`}><strong>{reactions[update.reaction]}</strong><span>{relativeTime(update.at)}</span>{update.note&&<p>{update.note}</p>}</li>)}</ul><p>每個帳號只計入最近一次確認。</p></details>}
   </article>
 }
 
@@ -145,7 +145,7 @@ function ReportForm({ data, segments, initial, onDone, active, practice }: {
       validateReportPoint(input.coordinate,segment?.coordinates)
       if (practice) { practice(input); reset(); return }
       const {id}=await communityRequest('reports',{method:'POST',body:JSON.stringify(input)})
-      if(photo){setPendingPhotoId(id);try{await upload(id)}catch(error){setFeedback(`文字已發布，照片上傳結果尚未確認。${messageFor(error)}`);await data.refresh();return}}
+      if(photo){setPendingPhotoId(id);try{await upload(id)}catch(error){setFeedback(`文字已公開。照片上傳未完成，可再試一次。${messageFor(error)}`);await data.refresh();return}}
       reset();setFeedback('已公開回報，其他使用者可以查看及確認。');await data.refresh()
     }catch(error){setFeedback(messageFor(error))}finally{setBusy(false)}
   }
@@ -154,7 +154,7 @@ function ReportForm({ data, segments, initial, onDone, active, practice }: {
     {initial.task && <p><strong>{initial.task.name}</strong> · {taskHints[initial.task.kind]}</p>}
     <p>{practice ? '可輸入一個假想情境，練習送出回報。' : '回報會公開顯示於所選路段，請描述實際看到的情況。'}</p>
     <fieldset disabled={busy||!!pendingPhotoId}>
-      {fixed ? <p className="report-draft-road"><MapPin size={16} aria-hidden="true" />{segment?.name ?? '校園路網標記'}</p>
+      {fixed ? <p className="report-draft-road"><MapPin size={16} aria-hidden="true" />{segment?.name ?? '校園路段'}</p>
         : <label><span>路段</span><select required value={segmentId} onChange={e=>{setSegmentId(e.target.value);setCoordinate(null);setFeedback('')}}>{segments.filter(item => !isRoadReportId(item.id)).map(s=><option key={s.id} value={s.id}>{s.routeName}｜{s.name}</option>)}</select></label>}
       {segment?.approximate ? <p>館內走向約略，可用整段回報。</p>
         : <ReportPointPicker key={segmentId} segment={segment} coordinate={coordinate} onChange={setCoordinate} active={active&&!busy&&!pendingPhotoId} practice={!!practice} />}
@@ -264,8 +264,8 @@ export function CommunityDialog({open,onClose,data,segments,practiceSegments,int
       </div>}
       {data.session.signedIn ? <div className="community-contribute">
         <button type="button" className="button primary" disabled={!mapReady} onClick={onMapPick}><MapPin size={17} aria-hidden="true" />在地圖選回報位置</button>
-        {mapError && <button type="button" className="button plain" onClick={onMapRetry}>重新載入校園路網</button>}
-        {!mapReady && !mapError && <p className="community-source-note" role="status">正在載入校園路網…</p>}
+        {mapError && <button type="button" className="button plain" onClick={onMapRetry}>重新載入校園道路</button>}
+        {!mapReady && !mapError && <p className="community-source-note" role="status">正在載入校園道路…</p>}
       </div> : !data.loading && !data.error && <SignInNote onSignIn={onSignIn} />}
       {draft && data.session.signedIn && <ReportForm key={draft.version} data={data} segments={segments}
         initial={draft.target} active={open && view === 'live'} onDone={id => {
@@ -274,7 +274,7 @@ export function CommunityDialog({open,onClose,data,segments,practiceSegments,int
       <div className="community-filter">
         <label><span>查看路段</span><select value={filter} onChange={event => setFilter(event.target.value)}>
           <option value="">所有路段</option>
-          {filter && !selectedSegment && <option value={filter}>校園路網標記</option>}
+          {filter && !selectedSegment && <option value={filter}>校園路段</option>}
           {segments.map(segment => <option key={segment.id} value={segment.id}>{segment.routeName}｜{segment.name}</option>)}
         </select></label>
         <label><span>問題類型</span><select value={category} onChange={event => setCategory(event.target.value)}>
@@ -289,7 +289,7 @@ export function CommunityDialog({open,onClose,data,segments,practiceSegments,int
       {shown.map(report => {
         const segment = segments.find(item => item.id === report.segmentId)
         return <div key={report.id}>
-          <ReportCard report={report} data={data} segmentName={segment?.name ?? '校園路網標記'} onOpenPhoto={onOpenPhoto}
+          <ReportCard report={report} data={data} segmentName={segment?.name ?? '校園路段'} onOpenPhoto={onOpenPhoto}
             onSupplement={segment && report.coordinate ? () => begin({ segmentId: report.segmentId, coordinate: report.coordinate }) : undefined} />
           <button type="button" className="community-inspect" onClick={() => {
             if (onInspect(report.segmentId, report.coordinate)) onClose()
@@ -303,7 +303,7 @@ export function CommunityDialog({open,onClose,data,segments,practiceSegments,int
       </div>}
       <details className="community-guidance">
         <summary>回報怎麼更新</summary>
-        <p>到過現場的人可以補上量測，或確認「仍然存在」「已排除」「現場不同」。逾期會列入待核對。新路網有其他使用者確認的近期受阻點，規劃時才會避開。</p>
+        <p>到過現場的人可以補上量測，或確認「仍然存在」「已排除」「現場不同」。較早的回報會列入待核對。規劃路線時，系統會避開近期有其他使用者確認無法通行的位置。</p>
       </details>
       {typeof location !== 'undefined' && new URLSearchParams(location.search).has('community-admin') && <CommunityAdmin data={data} />}
     </div>
