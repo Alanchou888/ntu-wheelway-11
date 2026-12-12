@@ -234,6 +234,9 @@ describe('outdoor routing', () => {
     expect(route.access[0].offsetM).toBeGreaterThan(20)
     expect(route.routes[0].coordinates[0]).toEqual(route.access[0].coordinate)
     expect(planRoutes(data, isolated[0], b, 'short')).toEqual({ status: 'disconnected' })
+    const gps = planRoutes(data, isolated[0], b, 'short', { approximateStart: true })
+    expect(gps.status).toBe('ok')
+    if (gps.status === 'ok') expect(gps.access[0].offsetM).toBeGreaterThan(10)
   })
 
   it('excludes active point and whole-segment closures and distinguishes difficult, resolved and indoor reports', () => {
