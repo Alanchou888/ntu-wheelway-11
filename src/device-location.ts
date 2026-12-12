@@ -39,6 +39,7 @@ export class DeviceLocationSession {
   private listeners = new Set<() => void>()
   private watchId: number | null = null
   private generation = 0
+  private unusableFixTimeout: { deadline: number; run: () => void } | null = null
   constructor(private provider: Provider | undefined, private secure: boolean, private clock: () => number = Date.now) {
     this.value = { status: 'off', fix: null, following: false, message: '', now: this.clock(), focusRequest: 0 }
   }
@@ -50,13 +51,14 @@ export class DeviceLocationSession {
   }
   private cancel() {
     this.generation++
+    this.unusableFixTimeout = null
     if (this.watchId !== null) this.provider?.clearWatch(this.watchId)
     this.watchId = null
   }
   start = () => this.begin(false)
   startTrip = () => {
     if (this.watchId !== null && isLiveLocation({ ...this.value, now: this.clock() })) this.setFollowing(true)
-    else this.begin(true)
+    else if (this.watchId === null || this.value.status !== 'requesting' || (this.value.fix && !this.unusableFixTimeout)) this.begin(true)
   }
   private begin(keepWatching: boolean) {
     this.cancel()
@@ -73,27 +75,39 @@ export class DeviceLocationSession {
       this.cancel()
       this.update({ status: 'error', following: false, ...(denied ? { fix: null } : {}), message })
     }
+    const timeout = highAccuracy ? 12_000 : 20_000
+    const tryApproximate = () => {
+      this.cancel()
+      this.update({ status: 'requesting', message: '正在改用裝置的約略定位。取得位置後，地圖會顯示誤差範圍。' })
+      this.watch(provider, keepWatching, false)
+    }
+    const noFreshPosition = () => {
+      if (generation !== this.generation) return
+      if (highAccuracy) tryApproximate()
+      else fail('裝置沒有回傳新的位置。地圖仍顯示規劃路線，可用地標比對，或按「重新定位」再試。')
+    }
     try {
       const id = provider.watchPosition(position => {
         if (generation !== this.generation) return
         const now = this.clock()
-        if (this.value.fix && position.timestamp < this.value.fix.timestamp) return
         try {
           const fix = parseDeviceFix(position, now)
+          if (this.value.fix && fix.timestamp < this.value.fix.timestamp) return
           receivedFix = true
+          this.unusableFixTimeout = null
           this.update({ status: 'tracking', fix, message: '' })
         } catch {
-          if (!isLiveLocation({ ...this.value, now })) this.update({
-            status: 'requesting', message: '收到的定位資料過舊或無法使用，正在等候新位置。',
-          })
+          if (!isLiveLocation({ ...this.value, now })) {
+            // Some browsers deliver unusable success callbacks without a matching timeout.
+            this.unusableFixTimeout ??= { deadline: now + timeout, run: noFreshPosition }
+            this.update({ status: 'requesting', message: '收到的定位資料過舊或無法使用，正在等候新位置。' })
+          }
         }
       }, error => {
         if (generation !== this.generation) return
         const temporary = error.code === 2 || error.code === 3
         if (temporary && highAccuracy && !receivedFix) {
-          this.cancel()
-          this.update({ status: 'requesting', message: '正在改用裝置的約略定位。取得位置後，地圖會顯示誤差範圍。' })
-          this.watch(provider, keepWatching, false)
+          tryApproximate()
           return
         }
         const messages: Record<number, string> = {
@@ -107,9 +121,7 @@ export class DeviceLocationSession {
           message: receivedFix ? '定位訊號暫時中斷，正在等候新位置。' : message,
         })
         else fail(message, error.code === 1)
-      }, highAccuracy
-        ? { enableHighAccuracy: true, maximumAge: 0, timeout: 12_000 }
-        : { enableHighAccuracy: false, maximumAge: 0, timeout: 20_000 })
+      }, { enableHighAccuracy: highAccuracy, maximumAge: 0, timeout })
       if (generation === this.generation) this.watchId = id
       else provider.clearWatch(id)
     } catch { fail('瀏覽器無法啟動定位，請檢查位置權限，或用手機 Chrome、Safari 開啟。', true) }
@@ -129,7 +141,11 @@ export class DeviceLocationSession {
     if (!following && !this.value.following) return
     this.update({ following, ...(following ? { focusRequest: this.value.focusRequest + 1 } : {}) })
   }
-  tick = () => { if (this.value.fix) this.update({}) }
+  tick = () => {
+    const pending = this.unusableFixTimeout
+    if (pending && this.clock() >= pending.deadline) pending.run()
+    else if (this.value.fix) this.update({})
+  }
   release = () => { this.cancel(); this.update({ status: 'off', fix: null, following: false, message: '' }) }
 }
 
