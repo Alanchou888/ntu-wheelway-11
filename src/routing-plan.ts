@@ -57,6 +57,7 @@ export interface PlanningContext {
   reports?: CommunityReport[]
   reportSegments?: CommunitySegment[]
   now?: number
+  approximateStart?: boolean
 }
 type RouteFailure = 'outside-a' | 'outside-b' | 'unsnapped-a' | 'unsnapped-b' | 'same-access' | 'disconnected'
 export type PlanningResult =
@@ -112,6 +113,19 @@ function roadEdges(network: RoutingNetwork, context: PlanningContext) {
   return edges
 }
 
+function roadComponents(network: RoutingNetwork, edges: Edge[]) {
+  const parents = network.nodes.map((_, index) => index)
+  const component = (node: number) => {
+    while (parents[node] !== node) {
+      parents[node] = parents[parents[node]]
+      node = parents[node]
+    }
+    return node
+  }
+  for (const edge of edges) parents[component(edge.from)] = component(edge.to)
+  return component
+}
+
 /** Use an outdoor road alongside a building footprint when its entrance is unknown. */
 export function buildingRoadAccess(network: RoutingNetwork, footprint: CatalogPlace['campusFootprint']): Coordinate | undefined {
   if (!footprint) return
@@ -122,8 +136,16 @@ export function buildingRoadAccess(network: RoutingNetwork, footprint: CatalogPl
   const east = Math.max(...points.map(point => point[0])) + .0005
   const south = Math.min(...points.map(point => point[1])) - .0005
   const north = Math.max(...points.map(point => point[1])) + .0005
-  let best: { coordinate: Coordinate; offsetM: number } | undefined
-  for (const edge of roadEdges(network, {})) {
+  const edges = roadEdges(network, {}).filter(edge => !edge.way.separateLevel)
+  const component = roadComponents(network, edges)
+  const componentSizes = new Map<number, number>()
+  for (const edge of edges) {
+    const root = component(edge.from)
+    componentSizes.set(root, (componentSizes.get(root) ?? 0) + 1)
+  }
+  const main = [...componentSizes].reduce<[number, number]>((best, value) => value[1] > best[1] ? value : best, [-1, 0])[0]
+  let best: { coordinate: Coordinate; offsetM: number; main: boolean } | undefined
+  for (const edge of edges) {
     const [a, b] = edge.line
     if (edge.way.separateLevel || Math.max(a[0], b[0]) < west || Math.min(a[0], b[0]) > east ||
         Math.max(a[1], b[1]) < south || Math.min(a[1], b[1]) > north) continue
@@ -132,7 +154,9 @@ export function buildingRoadAccess(network: RoutingNetwork, footprint: CatalogPl
         const start = boundary[i - 1], end = boundary[i]
         for (const match of [project(start, a, b), project(end, a, b),
           ...[a, b].map(coordinate => ({ coordinate, offsetM: project(coordinate, start, end).offsetM }))]) {
-          if (match.offsetM <= maxSnapM && match.offsetM < (best?.offsetM ?? Infinity)) best = match
+          const connected = component(edge.from) === main
+          if (match.offsetM <= maxSnapM && (!best || connected && !best.main ||
+              connected === best.main && match.offsetM < best.offsetM)) best = { ...match, main: connected }
         }
       }
     }
@@ -153,20 +177,12 @@ function nearbyAccesses(point: Coordinate, edges: Edge[], component?: (node: num
   return nearest
 }
 
-function connectedAccessPairs(network: RoutingNetwork, edges: Edge[], a: Coordinate, b: Coordinate, from: Snap, to: Snap) {
-  const parents = network.nodes.map((_, index) => index)
-  const component = (node: number) => {
-    while (parents[node] !== node) {
-      parents[node] = parents[parents[node]]
-      node = parents[node]
-    }
-    return node
-  }
-  for (const edge of edges) parents[component(edge.from)] = component(edge.to)
+function connectedAccessPairs(network: RoutingNetwork, edges: Edge[], a: Coordinate, b: Coordinate, from: Snap, to: Snap, approximateStart: boolean) {
+  const component = roadComponents(network, edges)
   // Keep a selection on a mapped path. Only off-path selections may seek another outdoor access.
-  const options = (point: Coordinate, snap: Snap) => snap.offsetM <= 1
+  const options = (point: Coordinate, snap: Snap, approximate = false) => snap.offsetM <= 1 && !approximate
     ? new Map([[component(snap.edge.from), snap]]) : nearbyAccesses(point, edges, component)
-  const fromOptions = options(a, from), toOptions = options(b, to)
+  const fromOptions = options(a, from, approximateStart), toOptions = options(b, to)
   return [...fromOptions].flatMap(([key, start]) => {
     const end = toOptions.get(key)
     if (!end || start.edge === from.edge && end.edge === to.edge || distance(start.coordinate, end.coordinate) < .8) return []
@@ -363,8 +379,8 @@ export function planRoutes(network: RoutingNetwork, a: Coordinate, b: Coordinate
     }
   }
   const nearest = choose(from, to)
-  if (nearest.status !== 'disconnected' || from.offsetM <= 1 && to.offsetM <= 1) return nearest
-  for (const [start, end] of connectedAccessPairs(network, edges, a, b, from, to)) {
+  if (nearest.status !== 'disconnected' || !context.approximateStart && from.offsetM <= 1 && to.offsetM <= 1) return nearest
+  for (const [start, end] of connectedAccessPairs(network, edges, a, b, from, to, !!context.approximateStart)) {
     const result = choose(start, end)
     if (result.status === 'ok') return result
   }

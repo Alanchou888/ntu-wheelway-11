@@ -268,6 +268,7 @@ export default function App() {
   const plannedResult = useMemo(() => planning && routing.network && plan.start && plan.end
     ? planRoutes(routing.network, plan.start.coordinate, plan.end.coordinate, plan.preference, {
       walkedRoutes: routes, fieldPoints, reports: community.reports, reportSegments: communitySegments, now: community.now,
+      approximateStart: plan.start.deviceLocation,
     }) : undefined, [planning, routing.network, plan, routes, fieldPoints, community.reports, communitySegments, community.now])
   const plannedRoutes = plannedResult?.status === 'ok' ? plannedResult.routes : emptyPlans
   const planned = plannedRoutes.find(route => route.id === state.planChoice) ?? plannedRoutes[0]
