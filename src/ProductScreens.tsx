@@ -69,7 +69,7 @@ export function HelpPage({ onDemo, onPlan, onSources }: { onDemo: () => void; on
         <summary>資料說明</summary>
         <p>第 11 組試走過總圖和博雅之間的去回程。距離依地圖估算，博雅一樓標示的是概略動線。</p>
         <p>路面材質來自臺大校園地圖、OpenStreetMap、街景或現場紀錄。照片和單點量測反映的是當時拍攝或量測的位置。</p>
-        <p>「展示」提供可試用的範例。部分路寬依街景估算，道路總寬可能包含車道、植栽或停車空間。查看通行空間時，請留意現場能用的寬度，以及車身、手圈和轉彎需要的空間。</p>
+        <p>標示「展示」的最大坡度與最窄路寬是模擬值，不影響選路。部分路寬依街景估算，道路總寬可能包含車道、植栽或停車空間。查看通行空間時，請留意現場能用的寬度，以及車身、手圈和轉彎需要的空間。</p>
         <p>路線依 OpenStreetMap 的道路規劃，會避開地圖標示的階梯和封閉路段。</p>
         {onSources && <button className="button secondary" onClick={onSources}>查看地圖來源</button>}
       </details>

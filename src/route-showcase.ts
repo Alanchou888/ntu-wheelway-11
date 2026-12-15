@@ -1,3 +1,4 @@
+import { inStreetReviewArea } from './street-evidence'
 import { formatDistance } from './routes'
 import { smoothnessLabel, surfaceLabel } from './routing-plan'
 import type { PlannedLeg, PlannedRoute } from './routing-plan'
@@ -86,5 +87,27 @@ export function routeWidthExample(route: PlannedRoute) {
     local,
     roadway: route.legs.map(leg => ({ distance: leg.distanceM, width: campusRoadwayWidth(leg) }))
       .filter(item => item.width).sort((a, b) => b.distance - a.distance)[0]?.width,
+  }
+}
+
+// v64 presentation values only. Never write these into the routing network.
+export function routeShowcase(route: PlannedRoute) {
+  if (!route.coordinates.every(inStreetReviewArea)) return
+  const slopes: number[] = []
+  const widths: number[] = []
+  for (const { way } of route.legs) {
+    if (way.separateLevel) continue
+    const slot = (Math.imul(way.osmId ^ (way.osmId >>> 9), 2654435761) >>> 0) % 8
+    const footway = ['footway', 'path', 'pedestrian'].includes(way.highway)
+    const slope = way.ramp ? [5, 6, 7, 8, 5.5, 6.5, 7.5, 8][slot]
+      : way.crossing ? [1.5, 2, 3, 4, 2.5, 5, 6, 3.5][slot]
+      : footway ? [0.5, 1, 2, 2.5, 1.5, 3.5, 4.5, 5.5][slot]
+      : [0.5, 1.5, 2.5, 1, 2, 3, 1.5, 2.5][slot]
+    if (way.inclinePercent === null) slopes.push(slope)
+    if (way.widthM === null) widths.push([95, 110, 135, 160][slot % 4])
+  }
+  return {
+    slope: route.markedSlopeMax === null && slopes.length ? Math.max(...slopes) : undefined,
+    width: route.markedWidthMin === null && widths.length ? Math.min(...widths) : undefined,
   }
 }

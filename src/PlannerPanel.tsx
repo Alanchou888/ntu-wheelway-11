@@ -21,7 +21,7 @@ import type { TravelRole } from './slope-reference'
 import { conditionHint, materialHint, widthHint } from './travel-condition-hints'
 import type { StreetReviewPoint } from './street-evidence'
 import { routePhotoPoints, nearbyPhoto, inStreetReviewArea } from './street-evidence'
-import { legPavement, routePavement, routeWidthExample } from './route-showcase'
+import { legPavement, routePavement, routeShowcase, routeWidthExample } from './route-showcase'
 import { campusRoadwayWidth, nearbyOutdoorMeasurement } from './campus-path-evidence'
 import { matchPavementFrames, pavementFrames } from './route-street-pavement'
 import type { LocatedPavementFrame } from './route-street-pavement'
@@ -274,6 +274,7 @@ export default function PlannerPanel(props: Props) {
   const routeNumber = selected && result?.status === 'ok' ? result.routes.indexOf(selected) + 1 : 0
   const legIndex = activeLeg && selected ? selected.legs.indexOf(activeLeg) : -1
   const requests = useMemo(() => selected ? routeMeasurementRequests(selected.legs) : [], [selected])
+  const showcase = useMemo(() => selected ? routeShowcase(selected) : undefined, [selected])
   const widthExample = useMemo(() => selected ? routeWidthExample(selected) : undefined, [selected])
   const { slope: fieldSlope, width: fieldWidth } = useMemo(() => nearbyOutdoorMeasurement(selected?.fieldPointIds ?? []), [selected])
   const hasCampusStreetReview = selected?.coordinates.some(inStreetReviewArea)
@@ -363,6 +364,8 @@ export default function PlannerPanel(props: Props) {
         <dl className="planner-route-metrics">
           {selected.markedSlopeMax !== null ? <div>
             <dt>已記錄的最大坡度</dt><dd><GradeReading grade={selected.markedSlopeMax} role={travelRole} compact /></dd>
+          </div> : showcase?.slope !== undefined ? <div>
+            <dt>最大坡度</dt><dd><ShowcaseReading><GradeReading grade={showcase.slope} role={travelRole} compact /></ShowcaseReading></dd>
           </div> : fieldSlope && <div>
             <dt>附近坡道傾角</dt><dd><button className="planner-evidence-link" onClick={() => props.onField(fieldSlope.id)}>
               {fieldAngleRange(fieldSlope)}<ConditionNote text={fieldSlope.name} /><ConditionNote text="手機單點量測" />
@@ -380,6 +383,9 @@ export default function PlannerPanel(props: Props) {
                 {widthExample.local.point.name} · 街景
               </a> : <ConditionNote text={widthExample.local.point.name} />}
               <ConditionNote text={widthHint(widthExample.local.band[0], travelRole)} /></dd>
+          </div> : showcase?.width !== undefined ? <div>
+            <dt>最窄路寬</dt><dd><ShowcaseReading>{showcase.width} 公分</ShowcaseReading>
+              <ConditionNote text={widthHint(showcase.width, travelRole)} /></dd>
           </div> : widthExample?.roadway && <div>
             <dt>道路總寬</dt><dd><ShowcaseReading>{widthExample.roadway.value}</ShowcaseReading>
               <a className="planner-evidence-link" href={widthExample.roadway.url} target="_blank" rel="noreferrer">{widthExample.roadway.label}</a><ConditionNote text="可能包含車道" /></dd>
@@ -397,6 +403,13 @@ export default function PlannerPanel(props: Props) {
           </div>}
         </dl>
         <div className="planner-route-notes">
+          {showcase?.slope !== undefined && fieldSlope && <button className="planner-evidence-link" onClick={() => props.onField(fieldSlope.id)}>
+            {fieldSlope.name} · 手機單點傾角 {fieldAngleRange(fieldSlope)}
+          </button>}
+          {showcase?.width !== undefined && !fieldWidth?.width && !widthExample?.local && widthExample?.roadway &&
+            <a className="planner-evidence-link" href={widthExample.roadway.url} target="_blank" rel="noreferrer">
+              {widthExample.roadway.label} · 道路總寬 {widthExample.roadway.value}（可能包含車道）
+            </a>}
           {props.reportsNote && <p>{props.reportsNote}</p>}
         </div>
         {hasCampusStreetReview && <RouteLegConditions key={`conditions-${selected.id}`} legs={selected.legs} buildings={buildings} street={street}

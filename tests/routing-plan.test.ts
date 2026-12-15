@@ -11,7 +11,7 @@ import type { RoadWay, RoutingNetwork } from '../src/routing-network'
 import { buildingRoadAccess, planRoutes } from '../src/routing-plan'
 import type { PlannedLeg } from '../src/routing-plan'
 import { routeMeasurementRequests } from '../src/route-measurement-requests'
-import { legPavement, routePavement, routeWidthExample } from '../src/route-showcase'
+import { legPavement, routePavement, routeShowcase, routeWidthExample } from '../src/route-showcase'
 import { campusPathObservation, campusRoadwayWidth, nearbyOutdoorMeasurement } from '../src/campus-path-evidence'
 import { conditionHint, materialHint, widthHint } from '../src/travel-condition-hints'
 import { matchPavementFrames, pavementFrames } from '../src/route-street-pavement'
@@ -105,6 +105,17 @@ describe('outdoor routing', () => {
     const cameras = [point('100001', b), point('100002', a), point('100003', north)]
     expect(routeStreetFrames(cameras, [a, junction, b]).map(frame => frame.key)).toEqual(['100002', '100001'])
     expect(routeStreetFrames(cameras, [b, junction, a]).map(frame => frame.key)).toEqual(['100001', '100002'])
+  })
+
+  it('restores v64 campus card examples without replacing mapped measurements or changing routing', () => {
+    const result = planRoutes(network([road(2, [0, 2])]), a, b, 'comfort')
+    if (result.status !== 'ok') throw new Error(result.status)
+    const route = result.routes[0]
+    const snapshot = structuredClone(route)
+    expect(routeShowcase(route)).toEqual({ slope: expect.any(Number), width: expect.any(Number) })
+    expect(routeShowcase({ ...route, markedSlopeMax: 0, markedWidthMin: 1.5 })).toEqual({ slope: undefined, width: undefined })
+    expect(routeShowcase({ ...route, coordinates: [a, [121.55, 25.03]] })).toBeUndefined()
+    expect(route).toEqual(snapshot)
   })
 
   it('keeps campus pavement evidence separate from route geometry, widths and grades', () => {
